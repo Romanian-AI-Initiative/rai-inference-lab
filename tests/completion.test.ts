@@ -97,6 +97,10 @@ test('validateCompletionRequest validates the canonical schema, preserves prompt
 })
 
 test('validateCompletionRequest rejects unknown fields, invalid parameters and oversized prompts', () => {
+  expectInvalid({ model: 'ollama:base', prompt: '\ud800' })
+  for (const key of ['temperature', 'top_p', 'seed', 'max_new_tokens']) {
+    expectInvalid({ model: 'ollama:base', prompt: 'x', parameters: { [key]: null } })
+  }
   expectInvalid(null)
   expectInvalid([])
   expectInvalid({ model: 'ollama:base', prompt: 'x', messages: [] }, /Unknown field: messages/)
@@ -540,4 +544,49 @@ test('GET /api/models exposes a truthful catalogue entry and text-completion cap
   assert.match(String(entry.notes), /not a chat/)
   assert.equal(body.models.some((model) => model.id === 'rai-llm/rai-150m-base'), false)
   assert.deepEqual(MODEL_CATALOGUE.map((model) => model.id), ['rai-llm/rai-150m-base'])
+})
+
+test('completion rejects ambiguous JSON and invalid UTF-8 before discovery', async (t) => {
+  const gateway = await startGateway(makeConfig([]))
+  t.after(() => gateway.close())
+  for (const body of ['{"model":"ollama:a","prompt":"x","prompt":"y"}',
+    Buffer.concat([Buffer.from('{"model":"ollama:a","prompt":"'), Buffer.from([255]), Buffer.from('"}')])]) {
+    const response = await fetch(`${gateway.baseUrl}/api/completion`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body,
+    })
+    assert.equal(response.status, 400)
+  }
+})
+
+test('disconnect during discovery does not start completion', async (t) => {
+  const mock = await startOllamaMock()
+  t.after(() => mock.close())
+  const adapter = new OllamaAdapter(mock.config.baseUrl)
+  const list = adapter.listModels.bind(adapter)
+  class Deferred {
+    resolve!: () => void
+    promise = new Promise<void>((resolve) => { this.resolve = resolve })
+  }
+  const started = new Deferred()
+  const resume = new Deferred()
+  adapter.listModels = async () => {
+    const models = await list()
+    started.resolve()
+    await resume.promise
+    return models
+  }
+  const gateway = await startGateway(makeConfig([mock.config]), { adapters: [adapter] })
+  t.after(() => gateway.close())
+  const controller = new AbortController()
+  const pending = fetch(`${gateway.baseUrl}/api/completion`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(basicCompletionBody()), signal: controller.signal,
+  })
+  await started.promise
+  controller.abort()
+  await assert.rejects(pending)
+  await sleep(80)
+  resume.resolve()
+  await sleep(100)
+  assert.equal(mock.state.completionRequests.length, 0)
 })

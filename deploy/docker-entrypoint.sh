@@ -46,11 +46,14 @@ fi
 
 # --- Inference remains double-gated: explicit deployment approval is required ---
 case "${RAI_GATEWAY_ENABLE_INFERENCE:-false}" in
+  0|false|no) ;;
   1|true|yes)
+    [[ "$AUTH_MODE" != "basic" ]] || fail "Inference requires GitHub OAuth."
     if [[ "${RAI_DEPLOY_ALLOW_INFERENCE:-false}" != "true" ]]; then
       fail "Inference is disabled for this deployment. RAI_DEPLOY_ALLOW_INFERENCE=true is required after explicit approval."
     fi
     ;;
+  *) fail "Invalid inference flag." ;;
 esac
 
 # --- Fixed internal wiring and secure defaults ---

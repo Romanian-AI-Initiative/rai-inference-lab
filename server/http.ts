@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { parseStrictProviderJson } from './adapters/strictJson.ts'
 import { GatewayError } from './errors.ts'
 
 export const JSON_HEADERS = {
@@ -11,7 +12,7 @@ export const JSON_HEADERS = {
 
 export const SSE_HEADERS = {
   'Content-Type': 'text/event-stream; charset=utf-8',
-  'Cache-Control': 'no-cache, no-transform',
+  'Cache-Control': 'no-store, no-cache, no-transform',
   Connection: 'keep-alive',
   'X-Accel-Buffering': 'no',
   'X-Content-Type-Options': 'nosniff',
@@ -35,7 +36,7 @@ export function writeSse(res: ServerResponse, event: string, data: unknown): voi
   res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
 }
 
-export function readJsonBody(req: IncomingMessage, limitBytes: number): Promise<unknown> {
+export function readJsonBody(req: IncomingMessage, limitBytes: number, strict = false): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const declared = req.headers['content-length']
     const declaredLength = declared === undefined ? NaN : Number(declared)
@@ -74,13 +75,23 @@ export function readJsonBody(req: IncomingMessage, limitBytes: number): Promise<
       if (settled) return
       settled = true
       cleanup()
-      const raw = Buffer.concat(chunks).toString('utf8')
+      let raw: string
+      try {
+        raw = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks))
+      } catch {
+        reject(new GatewayError('invalid_request', 'Request must be UTF-8.'))
+        return
+      }
       if (raw.trim() === '') {
         reject(new GatewayError('invalid_request', 'Request body is empty.'))
         return
       }
       try {
-        resolve(JSON.parse(raw) as unknown)
+        if (strict) {
+          const parsed = parseStrictProviderJson(raw)
+          if (!parsed.ok) throw new Error()
+          resolve(parsed.value)
+        } else resolve(JSON.parse(raw) as unknown)
       } catch {
         reject(new GatewayError('invalid_request', 'Request body must be valid JSON.'))
       }

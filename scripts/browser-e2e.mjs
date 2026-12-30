@@ -1618,6 +1618,10 @@ async function main() {
 
       const prompt = 'Inteligența artificială poate ajuta societatea prin '
       await page.typeInto('#completion-prompt', prompt)
+      await chooseLanguage('ro')
+      assert.ok((await page.bodyText()).includes('Text de pornire (prefix)'))
+      await chooseLanguage('en')
+      assert.equal(await page.evaluate("document.querySelector('#completion-prompt').value"), prompt)
       await page.clickButtonContaining('Generate continuation')
       await page.waitFor("document.body.innerText.includes('poate ajuta')", 5000, 'completion streamed')
       await page.waitFor("document.body.innerText.includes('Generation complete.')", 5000, 'completion done')

@@ -278,7 +278,7 @@ export function createGateway(config: GatewayConfig, deps: GatewayDependencies =
       )
     }
 
-    const body = await readJsonBody(req, config.maxBodyBytes)
+    const body = await readJsonBody(req, config.maxBodyBytes, kind === 'completion')
     let modelRef: string
     let params: NormalisedChatRequest['params']
     let messages: NormalisedChatRequest['messages'] | null = null
@@ -324,6 +324,7 @@ export function createGateway(config: GatewayConfig, deps: GatewayDependencies =
     }
     if (kind === 'completion') {
       if (
+        discoveredModel.capabilities.streaming !== true ||
         discoveredModel.capabilities.textCompletion !== true ||
         typeof adapter.streamCompletion !== 'function'
       ) {
@@ -365,6 +366,8 @@ export function createGateway(config: GatewayConfig, deps: GatewayDependencies =
       )
     }
 
+    // A disconnect during asynchronous discovery predates the close listener.
+    if (res.destroyed || req.socket.destroyed) return
     activeRuns += 1
     const runId = randomUUID()
     const controller = new AbortController()
@@ -884,7 +887,8 @@ export function createGateway(config: GatewayConfig, deps: GatewayDependencies =
     let errorCode: string | undefined
     const pathname = (req.url ?? '/').split('?')[0] || '/'
     res.on('finish', () => {
-      const base = `${req.method ?? '-'} ${pathname} ${res.statusCode} ${Math.round(now() - startedAt)}ms`
+      const route = ['/api/chat', '/api/lab/run', '/api/completion'].includes(pathname) ? pathname : '[other]'
+      const base = `${req.method ?? '-'} ${route} ${res.statusCode} ${Math.round(now() - startedAt)}ms`
       logger(errorCode === undefined ? base : `${base} error=${errorCode}`)
     })
 

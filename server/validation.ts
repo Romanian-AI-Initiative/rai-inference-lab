@@ -261,6 +261,7 @@ export function validateCompletionRequest(
     fail(`prompt must be a non-empty string of at most ${REQUEST_LIMITS.maxMessageChars} characters.`)
   }
 
+  if (/[\uD800-\uDFFF]/u.test(prompt)) fail('prompt must contain valid Unicode.')
   let parametersInput: Record<string, unknown> = {}
   if (input.parameters !== undefined) {
     if (!isPlainObject(input.parameters)) fail('parameters must be an object.')
@@ -270,7 +271,7 @@ export function validateCompletionRequest(
     parametersInput = input.parameters
   }
 
-  const temperature = parametersInput.temperature ?? REQUEST_LIMITS.defaultTemperature
+  const temperature = parametersInput.temperature !== undefined ? parametersInput.temperature : REQUEST_LIMITS.defaultTemperature
   if (
     typeof temperature !== 'number' ||
     !Number.isFinite(temperature) ||
@@ -282,7 +283,7 @@ export function validateCompletionRequest(
     )
   }
 
-  const topP = parametersInput.top_p ?? REQUEST_LIMITS.defaultTopP
+  const topP = parametersInput.top_p !== undefined ? parametersInput.top_p : REQUEST_LIMITS.defaultTopP
   if (
     typeof topP !== 'number' ||
     !Number.isFinite(topP) ||

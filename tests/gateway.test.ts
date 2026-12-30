@@ -290,7 +290,7 @@ test('POST /api/chat streams normalised SSE with Ollama mapping and provenance t
   })
   assert.equal(response.status, 200)
   assert.match(response.headers.get('content-type') ?? '', /^text\/event-stream/)
-  assert.equal(response.headers.get('cache-control'), 'no-cache, no-transform')
+  assert.equal(response.headers.get('cache-control'), 'no-store, no-cache, no-transform')
   assert.equal(response.headers.get('x-content-type-options'), 'nosniff')
 
   const events = await readSse(response)
