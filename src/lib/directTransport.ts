@@ -1,4 +1,4 @@
-import { validateLocalHttpUrl } from './networkBoundary.ts'
+import { isConfiguredDeploymentUrl, validateLocalHttpUrl } from './networkBoundary.ts'
 
 /**
  * Local-only direct transport.
@@ -501,8 +501,16 @@ function nodeDirectHttpFetch(http: NodeHttpModule, urlString: string, init: Requ
  * http.request and fail closed if that mechanism is unavailable.
  */
 export async function directFetch(input: string, init: RequestInit = {}): Promise<Response> {
+  if (!isNodeRuntime()) {
+    // Browser deployment mode: only same-origin https URLs on the explicitly
+    // configured public origin are accepted in addition to loopback URLs.
+    if (!validateLocalHttpUrl(input).ok && !isConfiguredDeploymentUrl(input)) {
+      throw new Error('Blocked non-local transport URL.')
+    }
+    return fetch(input, { ...init, redirect: 'manual' })
+  }
+  // Node runtimes remain strictly loopback-only, even if a runtime config exists.
   if (!validateLocalHttpUrl(input).ok) throw new Error('Blocked non-local transport URL.')
-  if (!isNodeRuntime()) return fetch(input, { ...init, redirect: 'manual' })
   const http = getNodeHttp()
   if (http === null) {
     throw new Error(UNAVAILABLE_MESSAGE)

@@ -1,0 +1,60 @@
+# RAI Inference Lab — CPU-only Coolify/Docker Compose deployment.
+#
+# Recommended Coolify resource type: Docker Compose (from this Git repository),
+# built from the root Dockerfile. The SERVICE_FQDN_APP_8080 magic variable tells
+# Coolify to publish container port 8080 through its HTTPS reverse proxy
+# (Traefik); assign the real domain in the Coolify UI and set RAI_PUBLIC_ORIGIN
+# to the same https:// origin. No host ports are published by this file, so the
+# app is unreachable except through Coolify's proxy.
+#
+# Required environment (set in Coolify, never commit real values):
+#   RAI_PUBLIC_ORIGIN         e.g. https://rai.example.com
+#   RAI_BASIC_AUTH_USER       ingress Basic Auth username
+#   RAI_BASIC_AUTH_PASSWORD   ingress Basic Auth password (>= 16 chars, secret)
+#
+# Inference is hard-disabled here and no model provider is configured. Enabling
+# it requires an explicit, reviewed change to this file and founder approval.
+
+name: rai-inference-lab
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      # Coolify magic variable: routes HTTPS traffic to app:8080.
+      - SERVICE_FQDN_APP_8080
+      - RAI_PUBLIC_ORIGIN=${RAI_PUBLIC_ORIGIN:?RAI_PUBLIC_ORIGIN must be the public https origin}
+      - RAI_BASIC_AUTH_USER=${RAI_BASIC_AUTH_USER:?RAI_BASIC_AUTH_USER is required}
+      - RAI_BASIC_AUTH_PASSWORD=${RAI_BASIC_AUTH_PASSWORD:?RAI_BASIC_AUTH_PASSWORD is required}
+      - RAI_GATEWAY_ENABLE_INFERENCE=false
+      - RAI_GATEWAY_OLLAMA_URL=off
+      - RAI_GATEWAY_LMSTUDIO_URL=off
+      - RAI_GATEWAY_RECORD_RUNS=false
+      - RAI_GATEWAY_RECORD_PROMPTS=false
+    expose:
+      - "8080"
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    cpus: 0.50
+    pids_limit: 128
+    healthcheck:
+      test: ["CMD", "/app/deploy/healthcheck.sh"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    networks:
+      - rai-lab-internal
+
+networks:
+  rai-lab-internal:
+    driver: bridge

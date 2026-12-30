@@ -49,6 +49,8 @@ export type RequestTargetValidation =
 export interface DocumentOriginContext {
  /** Explicit effective document origin (tests/Node); defaults to globalThis.location.origin. */
   documentOrigin?: string | null
+ /** Explicit deployment public origin (tests/Node); defaults to the runtime deployment config. */
+  publicOrigin?: string | null
 }
 
 export function isLoopbackHostname(hostname: string): boolean {
@@ -209,6 +211,91 @@ export function validateLocalOrigin(
   return { ok: true, origin: result.origin }
 }
 
+/**
+ * Validates an explicit public deployment origin: a canonical https:// origin
+ * with an optional explicit port and no credentials, path, query, fragment or
+ * wildcard. Only the opt-in container deployment mode uses this validator;
+ * local loopback origins remain governed by validateLocalOrigin and
+ * validateLoopbackDocumentOrigin.
+ */
+export function validatePublicOrigin(raw: string): OriginValidation {
+  if (typeof raw !== 'string' || raw === '' || raw !== raw.trim()) {
+    return fail('Public origin must be a non-empty canonical https:// origin.')
+  }
+  if (hasControlOrWhitespace(raw)) return fail('Public origin must not contain whitespace.')
+  if (raw.includes('\\') || raw.startsWith('//')) {
+    return fail('Public origin must be a canonical https:// origin.')
+  }
+  const schemeMatch = /^([a-z][a-z0-9+.-]*):\/\//i.exec(raw)
+  if (schemeMatch === null || schemeMatch[1].toLowerCase() !== 'https') {
+    return fail('Public origin must use https://.')
+  }
+  let url: URL
+  try {
+    url = new URL(raw)
+  } catch {
+    return fail('Public origin is not a valid URL.')
+  }
+  if (
+    url.protocol !== 'https:' ||
+    url.username !== '' ||
+    url.password !== '' ||
+    url.search !== '' ||
+    url.hash !== '' ||
+    (url.pathname !== '/' && url.pathname !== '')
+  ) {
+    return fail('Public origin must not include credentials, a path, a query or a fragment.')
+  }
+  if (url.hostname === '' || url.hostname.includes('*')) {
+    return fail('Public origin must name exactly one host.')
+  }
+  if (raw !== url.origin && raw !== `${url.origin}/`) {
+    return fail('Public origin must be a canonical https:// origin (lowercase host, no default port).')
+  }
+  return { ok: true, origin: url.origin }
+}
+
+function deploymentRuntimeConfig(): Record<string, unknown> | null {
+  const raw = (globalThis as { __RAI_DEPLOYMENT_CONFIG__?: unknown }).__RAI_DEPLOYMENT_CONFIG__
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null
+  return raw as Record<string, unknown>
+}
+
+/**
+ * Opt-in deployment origin injected at container startup through the
+ * same-origin /rai-deploy-config.js runtime script. Missing, malformed or
+ * legacy configuration fails closed to null, preserving loopback-only
+ * behaviour for local builds and development.
+ */
+export function configuredPublicOrigin(): string | null {
+  const config = deploymentRuntimeConfig()
+  if (config === null) return null
+  const raw = config.publicOrigin
+  if (typeof raw !== 'string') return null
+  const result = validatePublicOrigin(raw)
+  return result.ok ? result.origin : null
+}
+
+/** True only for a clean https URL on the explicitly configured deployment origin. */
+export function isConfiguredDeploymentUrl(raw: string): boolean {
+  const origin = configuredPublicOrigin()
+  if (origin === null) return false
+  let url: URL
+  try {
+    url = new URL(raw)
+  } catch {
+    return false
+  }
+  return (
+    url.protocol === 'https:' &&
+    url.origin === origin &&
+    url.username === '' &&
+    url.password === '' &&
+    url.search === '' &&
+    url.hash === ''
+  )
+}
+
 /** Validates the effective browser document origin for local-only API usage. */
 export function validateLoopbackDocumentOrigin(origin: string): OriginValidation {
   if (typeof origin !== 'string' || origin === '' || origin === 'null') {
@@ -231,6 +318,60 @@ function effectiveDocumentOrigin(context: DocumentOriginContext = {}): string | 
   return typeof location?.origin === 'string' && location.origin !== '' ? location.origin : null
 }
 
+function effectivePublicOrigin(context: DocumentOriginContext): string | null {
+  if (Object.prototype.hasOwnProperty.call(context, 'publicOrigin')) {
+    const raw = context.publicOrigin
+    if (typeof raw !== 'string') return null
+    const result = validatePublicOrigin(raw)
+    return result.ok ? result.origin : null
+  }
+  return configuredPublicOrigin()
+}
+
+function canonicalDocumentOrigin(raw: string): string | null {
+  try {
+    const url = new URL(raw)
+    return url.origin === raw ? url.origin : null
+  } catch {
+    return null
+  }
+}
+
+type VerifiedDocumentOrigin =
+  | { ok: true; origin: string; deployment: boolean }
+  | { ok: false; reason: string }
+
+/**
+ * The effective document origin must either be a verified loopback http
+ * origin (local mode, unchanged) or exactly equal the explicitly configured
+ * public https deployment origin. The latter is only ever armed by the
+ * container runtime config; otherwise it is null and fails closed.
+ */
+function verifyDocumentOrigin(
+  documentOriginRaw: string | null,
+  context: DocumentOriginContext,
+): VerifiedDocumentOrigin {
+  if (documentOriginRaw === null) {
+    return { ok: false, reason: 'Relative gateway requests require a verified loopback document origin.' }
+  }
+  const loopback = validateLoopbackDocumentOrigin(documentOriginRaw)
+  if (loopback.ok) {
+    return { ok: true, origin: loopback.origin, deployment: false }
+  }
+  const publicOrigin = effectivePublicOrigin(context)
+  if (publicOrigin === null) {
+    // Local mode: return the original loopback-validator failure unchanged.
+    return loopback
+  }
+  if (canonicalDocumentOrigin(documentOriginRaw) === publicOrigin) {
+    return { ok: true, origin: publicOrigin, deployment: true }
+  }
+  return {
+    ok: false,
+    reason: 'Document origin is neither a loopback origin nor the configured public deployment origin.',
+  }
+}
+
 export const GATEWAY_STREAM_PATHS = ['/api/chat', '/api/lab/run'] as const
 
 /**
@@ -249,10 +390,12 @@ export function validateGatewayRequestTarget(
   if (typeof target !== 'string' || target === '') return fail('Request target is empty.')
   const documentOriginRaw = effectiveDocumentOrigin(context)
   let verifiedOrigin: string | null = null
+  let deploymentMode = false
   if (documentOriginRaw !== null) {
-    const originCheck = validateLoopbackDocumentOrigin(documentOriginRaw)
+    const originCheck = verifyDocumentOrigin(documentOriginRaw, context)
     if (!originCheck.ok) return originCheck
     verifiedOrigin = originCheck.origin
+    deploymentMode = originCheck.deployment
   }
   let resolved: string
   if (target.startsWith('/')) {
@@ -271,7 +414,15 @@ export function validateGatewayRequestTarget(
     }
     resolved = `${verifiedOrigin}${target}`
   } else {
+    if (deploymentMode) {
+      return fail('Deployment gateway requests must use relative same-origin API paths.')
+    }
     resolved = target
+  }
+  if (deploymentMode) {
+    // Relative path already passed the strict path checks above; absolute
+    // https targets are never accepted. Same-origin is enforced by construction.
+    return { ok: true, target: resolved }
   }
   const result = validateLocalHttpUrl(resolved, { allowedPaths })
   if (!result.ok) return result
@@ -299,7 +450,7 @@ export function resolveGatewayQueryUrl(
   if (documentOriginRaw === null) {
     return fail('Query gateway requests require a verified loopback document origin.')
   }
-  const originCheck = validateLoopbackDocumentOrigin(documentOriginRaw)
+  const originCheck = verifyDocumentOrigin(documentOriginRaw, context)
   if (!originCheck.ok) return originCheck
   if (
     !path.startsWith('/') ||
@@ -314,8 +465,10 @@ export function resolveGatewayQueryUrl(
   if (!allowedPaths.includes(path)) {
     return fail(`Request path must be one of: ${allowedPaths.join(', ')}.`)
   }
-  const baseCheck = validateLocalHttpUrl(`${originCheck.origin}${path}`, { allowedPaths })
-  if (!baseCheck.ok) return baseCheck
+  if (!originCheck.deployment) {
+    const baseCheck = validateLocalHttpUrl(`${originCheck.origin}${path}`, { allowedPaths })
+    if (!baseCheck.ok) return baseCheck
+  }
   const url = new URL(`${originCheck.origin}${path}`)
   for (const [key, value] of Object.entries(params)) {
     if (!/^[a-z][a-zA-Z0-9_]*$/.test(key)) return fail('Invalid query parameter name.')

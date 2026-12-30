@@ -4,7 +4,7 @@ This document describes the known boundaries of the current public release. The 
 
 ## Current product limitations
 
-- **Local-only operation.** The gateway binds `127.0.0.1` and the UI runs on a local Vite dev/preview server. There is no hosted/public inference API, multi-user service, VPS deployment, container deployment or cloud infrastructure in this repository.
+- **Local-only operation by default.** The gateway binds `127.0.0.1` and local use runs on a Vite dev/preview server. There is no hosted/public inference API, multi-user service, automatic VPS provisioning or cloud infrastructure in this repository; an optional, inference-disabled container deployment recipe for Coolify is documented in [DEPLOYMENT.md](DEPLOYMENT.md) and has not been deployed.
 - **Inference disabled by default.** Live inference requires the operator to set `RAI_GATEWAY_ENABLE_INFERENCE=true` (and, if desired, `RAI_GATEWAY_REQUIRE_RESIDENT_MODEL=true`) and restart the gateway. The default automated test suite does not perform live inference; it uses mocked providers.
 - **No authentication.** Security relies on loopback binding, Host/Origin checks and the operator's network and firewall controls. Never expose the gateway, preview or local providers to untrusted networks.
 - **Local providers required.** Model discovery and inference require separately installed and running local providers (Ollama and/or an OpenAI-compatible LM Studio server). The gateway does not download, pull, load or unload models.
@@ -18,9 +18,9 @@ This document describes the known boundaries of the current public release. The 
 ## Planned work — not implemented
 
 - **Rai-150M-Base integration is planned, not completed.** No Rai-150M-Base model weights, tokeniser, training or fine-tuning pipeline, adapter, configuration or evaluation results are present in this repository. Any future integration would be added behind the existing local provider-adapter boundary and would remain subject to the same loopback-only, explicit-enablement and honest-reporting rules.
-- Public or hosted inference endpoints and VPS/Coolify deployments are not implemented and are not part of this release.
+- Public or hosted inference endpoints and automated VPS/Coolify provisioning are not implemented. Only an inference-disabled, review-only container deployment recipe ([DEPLOYMENT.md](DEPLOYMENT.md)) is included.
 - Cloud provider integrations, paid APIs, model download/management, user accounts/authentication and browser-based live benchmark execution are not implemented.
 
 ## Verification scope
 
-Automated typechecking, linting, unit/integration tests (398 tests), production build and CDP browser E2E tests (22 scenarios) are run locally against mocked providers and a mocked gateway. They verify behaviour without live inference, external network calls or model downloads. Live model quality and performance depend on the operator's local hardware, provider versions and loaded models and are not claimed here.
+Automated typechecking, linting, unit/integration tests (404 tests), production build and CDP browser E2E tests (22 scenarios) are run locally against mocked providers and a mocked gateway. They verify behaviour without live inference, external network calls or model downloads. Live model quality and performance depend on the operator's local hardware, provider versions and loaded models and are not claimed here.

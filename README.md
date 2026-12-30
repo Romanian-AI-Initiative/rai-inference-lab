@@ -4,7 +4,7 @@ RAI Inference Lab is a local-first interface for Romanian and English AI chat, a
 
 > **Attribution:** Originally created by Andrei Cosma as an independent contribution to the Romanian AI Initiative (RAI).
 
-> **Project status:** This repository is a local research and engineering preview. Live inference is disabled by default and must be explicitly enabled by the operator on their own machine. This repository does not provide a public inference service, hosted API, VPS deployment or cloud infrastructure. **Rai-150M-Base integration is planned and is not implemented in this release** — see [LIMITATIONS.md](LIMITATIONS.md).
+> **Project status:** This repository is a local research and engineering preview. Live inference is disabled by default and must be explicitly enabled by the operator on their own machine. This repository does not provide a public inference service, hosted API or cloud infrastructure; an optional, inference-disabled Coolify container deployment recipe is included for founder review only (not deployed) — see [DEPLOYMENT.md](DEPLOYMENT.md). **Rai-150M-Base integration is planned and is not implemented in this release** — see [LIMITATIONS.md](LIMITATIONS.md).
 
 ## What it does today
 
@@ -72,6 +72,10 @@ npm run build
 npm run preview        # http://localhost:4173 (proxies /api to 127.0.0.1:8787)
 ```
 
+## Deployment (prepared, not deployed)
+
+An optional CPU-only Coolify container deployment is documented in [DEPLOYMENT.md](DEPLOYMENT.md): a single non-root container serves the production bundle through nginx with HTTP Basic Auth and forwards `/api` to the loopback-only gateway; HTTPS is terminated by Coolify, and inference and model providers stay disabled by default. Local development and preview are unchanged and remain loopback-only.
+
 ## Configuration
 
 The gateway reads its configuration from the **process environment** at startup; it does not automatically load `.env` files. [`.env.example`](.env.example) is a reference template — export the variables in your shell or service manager before starting the gateway. Never commit a real `.env` file.
@@ -126,7 +130,7 @@ The default test suite uses mocked providers and a mocked gateway. It does not p
 ## Security and privacy
 
 - The gateway binds **127.0.0.1 only**, validates Host/Origin headers and provider URLs, refuses redirects on local requests, enforces JSON content-type and body limits, and defaults inference to **disabled**.
-- There is **no user authentication** because the design assumes loopback-only use. Never expose the gateway, preview server or providers to a public network, proxy or tunnel.
+- The gateway has **no user authentication** because the design assumes loopback-only use. Never expose the gateway, preview server or providers directly to a public network, proxy or tunnel. The only supported public shape is the optional container deployment in [DEPLOYMENT.md](DEPLOYMENT.md), which fronts the loopback gateway with an authenticated HTTPS ingress (nginx HTTP Basic Auth + Coolify TLS) and keeps inference disabled.
 - Provider processes (LM Studio, Ollama) are external and unauthenticated; the operator is responsible for binding them to loopback and firewall-scoping them. Their server logs may retain prompt content outside the gateway privacy boundary.
 - Run records and exports redact prompts, local paths and credential-like markers by default; reasoning text is never retained.
 - Please report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
@@ -141,11 +145,12 @@ The default test suite uses mocked providers and a mocked gateway. It does not p
 - Trusted benchmark corpus validation, deterministic/manual grading policies and dry-run planning (mocked tests only).
 - Opt-in local run records, comparison warnings, sanitised JSON/CSV/HTML/PDF exports and read-only preflight.
 - Automated typecheck, lint, unit/integration tests, production build and browser E2E verification.
+- Optional inference-disabled Coolify container deployment recipe for review (see [DEPLOYMENT.md](DEPLOYMENT.md)).
 
 **Planned or not included**
 
 - **Rai-150M-Base integration:** planned, not started. No model weights, training pipeline, adapter or configuration for Rai-150M-Base is present in this repository.
-- Public or hosted inference services, VPS/Coolify deployment, external cloud providers and paid APIs.
+- Public or hosted inference services, automated VPS/Coolify provisioning, external cloud providers and paid APIs (only an inference-disabled Coolify deployment recipe is provided).
 - Browser-side live benchmark execution (currently dry-run planning only).
 - Model download, pull, load or unload controls; user accounts or authentication.
 
@@ -159,7 +164,8 @@ src/          React UI, workspaces, i18n catalogs and client helpers
 benchmarks/   Versioned benchmark schema, synthetic seed corpus, graders and CLI
 scripts/      Preflight, local export CLI and browser E2E suite
 tests/        Node.js unit/integration tests (mocked providers)
-public/       Static icon asset
+public/       Static icon asset and default deployment runtime config
+deploy/       Container ingress, entrypoint, security headers and env reference
 ```
 
 ## Contributing

@@ -1,4 +1,4 @@
-import { validateLocalHttpUrl, validateLocalOrigin } from '../src/lib/networkBoundary.ts'
+import { validateLocalHttpUrl, validateLocalOrigin, validatePublicOrigin } from '../src/lib/networkBoundary.ts'
 
 export const GATEWAY_HOST = '127.0.0.1'
 export const DEFAULT_GATEWAY_PORT = 8787
@@ -151,8 +151,28 @@ function parseReasoningOffModels(raw: string | undefined): string[] {
   return unique
 }
 
-function parseAllowedOrigins(raw: string | undefined, port: number): string[] {
-  if (raw === undefined || raw.trim() === '') return defaultAllowedOrigins(port)
+function parsePublicOrigin(raw: string | undefined): string | null {
+  if (raw === undefined || raw.trim() === '') return null
+  const result = validatePublicOrigin(raw)
+  if (!result.ok) {
+    throw new Error(
+      `RAI_GATEWAY_PUBLIC_ORIGIN must be an explicit https:// origin without path, query, credentials or wildcard: ${result.reason}`,
+    )
+  }
+  return result.origin
+}
+
+function parseAllowedOrigins(
+  raw: string | undefined,
+  port: number,
+  publicOrigin: string | null,
+): string[] {
+  if (raw === undefined || raw.trim() === '') {
+ // Local mode keeps the loopback defaults. Once an explicit public deployment
+ // origin is configured, only that origin is allowed unless the operator also
+ // lists explicit loopback origins (for local container smoke testing).
+    return publicOrigin === null ? defaultAllowedOrigins(port) : [publicOrigin]
+  }
   const entries = raw
     .split(',')
     .map((entry) => entry.trim())
@@ -172,6 +192,7 @@ function parseAllowedOrigins(raw: string | undefined, port: number): string[] {
     }
     if (!unique.includes(result.origin)) unique.push(result.origin)
   }
+  if (publicOrigin !== null && !unique.includes(publicOrigin)) unique.push(publicOrigin)
   return unique
 }
 
@@ -270,6 +291,7 @@ export function loadConfigFromEnv(env: Record<string, string | undefined> = proc
     3600000,
     'RAI_GATEWAY_TOTAL_TIMEOUT_MS',
   )
+  const publicOrigin = parsePublicOrigin(env.RAI_GATEWAY_PUBLIC_ORIGIN)
   return {
     port,
     inferenceEnabled: parseBoolean(
@@ -309,7 +331,7 @@ export function loadConfigFromEnv(env: Record<string, string | undefined> = proc
       false,
       'RAI_GATEWAY_RECORD_PROMPTS',
     ),
-    allowedOrigins: parseAllowedOrigins(env.RAI_GATEWAY_ALLOWED_ORIGINS, port),
+    allowedOrigins: parseAllowedOrigins(env.RAI_GATEWAY_ALLOWED_ORIGINS, port, publicOrigin),
     providers,
   }
 }

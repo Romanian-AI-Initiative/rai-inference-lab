@@ -1,0 +1,6 @@
+# Keep Linux container entrypoints/configs LF regardless of the Windows checkout.
+* text=auto
+*.sh text eol=lf
+Dockerfile text eol=lf
+*.conf text eol=lf
+compose.yaml text eol=lf

@@ -95,6 +95,10 @@ RAI Inference Lab is a single-repository, local-only application. It consists of
 - **Preview headers:** the production preview sends CSP, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and a restrictive permissions policy.
 - **Privacy:** reasoning text is never stored/exported/displayed; prompts are redacted by default in records and exports. Provider-side logs are outside the gateway boundary and remain the operator's responsibility.
 
+## Optional container deployment (prepared, not deployed)
+
+An optional inference-disabled Coolify deployment is documented in [DEPLOYMENT.md](DEPLOYMENT.md). One non-root container runs nginx on port 8080 (static frontend, HTTP Basic Auth, security headers) and the unchanged loopback-only gateway on `127.0.0.1:8787`; Coolify terminates HTTPS and no host ports are published. Deployment mode is opt-in and fail-closed: the browser reads a same-origin runtime config (`/rai-deploy-config.js`, `null` in local builds) that must exactly equal the canonical `https:` document origin, and the gateway accepts one explicit `RAI_GATEWAY_PUBLIC_ORIGIN` in place of the default loopback origins. Without that configuration the original loopback-only rules apply unchanged. Inference and providers remain disabled.
+
 ## Planned Rai-150M-Base integration
 
 Rai-150M-Base is a **planned** future integration. It is not present in this repository: there are no weights, tokeniser files, training scripts, adapter code, configuration or scheduling for it. When approved and implemented, it would be integrated behind the gateway's provider-adapter boundary as a local provider while preserving the existing loopback-only security model, explicit inference gate and honest metadata/telemetry reporting.
@@ -103,4 +107,4 @@ Rai-150M-Base is a **planned** future integration. It is not present in this rep
 
 - No database is required. Run records are optional local JSONL files.
 - Browser storage holds only the interface language and preferred report format.
-- Gateway and preview processes are started manually with npm scripts; there is no built-in daemon, cloud deployment, container deployment or service discovery.
+- Gateway and preview processes are started manually with npm scripts; there is no built-in daemon, cloud deployment or service discovery. The optional container deployment (Dockerfile/compose) is documented in [DEPLOYMENT.md](DEPLOYMENT.md).
