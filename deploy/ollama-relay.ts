@@ -142,10 +142,3 @@ export function createRelay(digest: string, enabled: boolean, port = 11434) {
   }
   return server
 }
-
-if (import.meta.main) {
-  if (process.env.LISTEN_PID !== String(process.pid) || process.env.LISTEN_FDS !== '1') {
-    throw new Error('Requires systemd socket activation')
-  }
-  createRelay(process.env.RAI_OLLAMA_DIGEST ?? '', process.env.RAI_RELAY_ALLOW_GENERATION === 'true').listen({ fd: 3 })
-}

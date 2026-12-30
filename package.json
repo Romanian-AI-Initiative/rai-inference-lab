@@ -20,6 +20,7 @@
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc -b && tsc -p tsconfig.server.json --noEmit",
+    "build:relay": "node scripts/build-relay.mjs",
     "build": "npm run typecheck && vite build",
     "lint": "oxlint",
     "test": "node --test tests/validation.test.ts tests/adapters.test.ts tests/gateway.test.ts tests/security.test.ts tests/inferenceClient.test.ts tests/telemetry.test.ts tests/gpuMemory.test.ts tests/clientTelemetry.test.ts tests/tokenPresets.test.ts tests/benchmarkCases.test.ts tests/benchmarkGrader.test.ts tests/benchmarkRunner.test.ts tests/runRecords.test.ts tests/runCapture.test.ts tests/resultsClient.test.ts tests/exports.test.ts tests/preflight.test.ts tests/securityHardening.test.ts tests/designTokens.test.ts tests/networkBoundary.test.ts tests/directTransport.test.ts tests/transportReliability.test.ts tests/residencyMetadataIntegrity.test.ts tests/trustedRegistryIntegrity.test.ts tests/exportPrivacy.test.ts tests/uiExpansion.test.ts tests/uiExpansionClient.test.ts tests/branding.test.ts tests/deploymentConfig.test.ts tests/auth.test.ts tests/authClient.test.ts tests/completion.test.ts tests/completionClient.test.ts tests/cpu.test.ts tests/privateOllama.test.ts",

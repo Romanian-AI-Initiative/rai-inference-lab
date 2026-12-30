@@ -4,13 +4,13 @@ import { once } from 'node:events'
 import { createConnection } from 'node:net'
 import { randomUUID } from 'node:crypto'
 import { createRelay } from '../deploy/ollama-relay.ts'
-import { MODEL, MODEL_REF } from '../server/privateOllamaPolicy.ts'
+import { MODEL, MODEL_DIGEST, MODEL_REF } from '../server/privateOllamaPolicy.ts'
 import { MemberQuota } from '../server/memberQuota.ts'
 import { PrivateOllamaAdapter } from '../server/adapters/privateOllama.ts'
 import { loadConfigFromEnv } from '../server/config.ts'
 import { sendJsonMock, startMockServer } from './helpers.ts'
 
-const digest = 'b'.repeat(64)
+const digest = MODEL_DIGEST
 const row = { name: MODEL, digest, details: { family: 'llama', quantization_level: 'Q5_K_M' } }
 const body = { model: MODEL, prompt: 'prefix', params: { temperature: 0.7, topP: 0.9, maxTokens: 32 } }
 const env = {
@@ -30,6 +30,7 @@ test('private configuration allows discovery-only and requires separate approval
     assert.throws(() => loadConfigFromEnv({ ...env, ...override }))
   }
   assert.throws(() => createRelay('bad digest', true))
+  assert.throws(() => createRelay('a'.repeat(64), true))
 })
 
 test('rolling quota expires by member without session state', () => {

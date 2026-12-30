@@ -2,7 +2,7 @@ import { createRelay } from '../deploy/ollama-relay.ts'
 import { once } from 'node:events'
 import { randomUUID } from 'node:crypto'
 import { PrivateOllamaAdapter } from '../server/adapters/privateOllama.ts'
-import { MODEL, MODEL_REF } from '../server/privateOllamaPolicy.ts'
+import { MODEL, MODEL_DIGEST, MODEL_REF } from '../server/privateOllamaPolicy.ts'
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import { loadConfigFromEnv, type AuthConfig, type GatewayConfig } from '../server/config.ts'
@@ -851,7 +851,7 @@ test('basic mode remains the unchanged default with no OAuth routes or session r
 })
 
 test('private Ollama: authenticated raw SSE, member quota across sessions, admin visibility and allowlist', async (t) => {
-  const digest = 'a'.repeat(64)
+  const digest = MODEL_DIGEST
   const calls: string[] = []
   const bodies: string[] = []
   const mock = await startMockServer((req, res, body) => {
