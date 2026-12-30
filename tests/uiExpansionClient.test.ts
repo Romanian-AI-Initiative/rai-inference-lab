@@ -135,6 +135,8 @@ test('interface language defaults to RO, is independent of report settings and t
 function validSettings(): SettingsData {
   return {
     schemaVersion: 'settings-v1',
+    modelAvailable: null,
+    adminPolicy: null,
     checkedAt: '2026-12-29T00:00:00.000Z',
     gateway: {
       version: '0.1.0',
@@ -167,6 +169,8 @@ function validSettings(): SettingsData {
       maxOutputTokens: 4096,
       defaultMaxTokens: 1024,
       maxBodyBytes: 65536,
+      maxPrefixBytes: null,
+      requestsPerMinute: null,
       maxConcurrentRuns: 1,
       discoveryTimeoutMs: 5000,
       firstTokenTimeoutMs: 90000,

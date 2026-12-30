@@ -169,8 +169,7 @@ export function ReportsWorkspace({ gatewayOnline, history }: ReportsWorkspacePro
           </header>
           <div className={kit.cardBody}>
             <p className={kit.emptyState} role="status">
-              {t.common.gatewayAt} <code>http://127.0.0.1:8787</code> {t.reports.offline}{' '}
-              <code>npm run gateway</code>{t.reports.offlineEnd}
+              {t.settings.noConnection}{t.reports.offlineEnd}
             </p>
           </div>
         </section>

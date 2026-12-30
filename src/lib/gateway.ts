@@ -58,6 +58,7 @@ export interface GatewayCatalogueModel {
 }
 
 export interface GatewayLimits {
+  maxPrefixBytes?: number
   maxOutputTokens: number
   defaultMaxTokens: number
 }
@@ -124,7 +125,9 @@ export function parseGatewayLimits(value: unknown): GatewayLimits | null {
     return null
   }
   if (typeof def !== 'number' || !Number.isInteger(def) || def < 1 || def > max) return null
-  return { maxOutputTokens: max, defaultMaxTokens: def }
+  const bytes = value.maxPrefixBytes
+  return { maxOutputTokens: max, defaultMaxTokens: def,
+    ...(typeof bytes === 'number' && Number.isSafeInteger(bytes) && bytes > 0 ? { maxPrefixBytes: bytes } : {}) }
 }
 
 function gcd(a: number, b: number): number {

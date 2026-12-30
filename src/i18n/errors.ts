@@ -6,6 +6,7 @@ const errors = new Map<string, string>([
   ['Live inference is disabled.', 'Inferența este dezactivată.'],
   ['The gateway rejected the request parameters.', 'Serverul local a respins parametrii cererii.'],
   ['The request exceeds the gateway size limit.', 'Cererea depășește limita de dimensiune a serverului local.'],
+  ['Request limit reached. Try again in one minute.', 'Limita de cereri a fost atinsă. Încearcă din nou peste un minut.'],
   ['The gateway is busy.', 'Serverul local este ocupat.'],
   ['The model was not found.', 'Modelul nu a fost găsit.'],
   ['The gateway could not confirm model residency.', 'Serverul local nu a putut confirma că modelul este încărcat în memorie.'],

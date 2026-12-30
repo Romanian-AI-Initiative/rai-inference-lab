@@ -38,6 +38,7 @@ export function useSettings(enabled: boolean, gatewayOnline: boolean): SettingsS
         if (error instanceof Error && error.name === 'AbortError') return
         setState((current) => ({
           ...current,
+          data: null,
           loading: false,
           loaded: true,
           error: error instanceof Error ? error.message : 'Could not load gateway settings.',

@@ -4,6 +4,7 @@ const messages: Record<string, string> = {
   inference_disabled: 'Live inference is disabled.',
   invalid_request: 'The gateway rejected the request parameters.',
   payload_too_large: 'The request exceeds the gateway size limit.',
+  quota_exceeded: 'Request limit reached. Try again in one minute.',
   overloaded: 'The gateway is busy.',
   model_not_found: 'The model was not found.',
   model_not_ready: 'The gateway could not confirm model residency.',

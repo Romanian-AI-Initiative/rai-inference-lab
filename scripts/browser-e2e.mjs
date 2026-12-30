@@ -235,6 +235,7 @@ function mockBenchmarkSuite() {
 function mockSettings() {
   return {
     schemaVersion: 'settings-v1',
+    modelAvailable: !state.offline && !state.missingModel,
     checkedAt: '2026-12-29T00:00:00.000Z',
     gateway: {
       version: '0.1.0',
@@ -242,7 +243,7 @@ function mockSettings() {
       port: 8787,
       nodeVersion: 'v24.22.1',
       loopbackOnly: true,
-      authenticationEnabled: false,
+      authenticationEnabled: state.memberSettings === true,
       allowedOrigins: ['http://localhost:5173', 'http://localhost:4173'],
     },
     inference: {
@@ -251,7 +252,7 @@ function mockSettings() {
       requireResidentModel: false,
       envVar: 'RAI_GATEWAY_ENABLE_INFERENCE',
     },
-    providers: [
+    providers: state.offline ? [] : [
       {
         id: 'ollama',
         label: 'Ollama',
@@ -644,6 +645,7 @@ async function handleApi(req, res, pathname, body) {
     return
   }
   if (pathname === '/api/health') {
+    if (state.gatewayDown) return sendJson(res, 503, {})
     sendJson(res, 200, {
       ok: true,
       service: 'rai-inference-gateway',
@@ -1249,6 +1251,9 @@ async function main() {
     })
 
     const resetScenario = () => {
+      state.gatewayDown = false
+      state.missingModel = false
+      state.memberSettings = false
       state.offline = false
       state.limits = { maxOutputTokens: 256, defaultMaxTokens: 128 }
       state.chatScenario = 'basic'
@@ -1306,7 +1311,7 @@ async function main() {
       resetScenario()
       state.offline = true
       await page.navigate('/#/chat')
-      await page.waitFor("document.body.innerText.includes('Deconectat')")
+      await page.waitFor("document.body.innerText.includes('Server conectat')")
       assert.match(await page.bodyText(), /Trimiterea este dezactivată. Serviciul de inferență nu este conectat\./)
       state.offline = false
       state.inferenceEnabled = false
@@ -1375,7 +1380,7 @@ async function main() {
       resetScenario()
       state.offline = true
       await page.navigate('/#/chat')
-      await page.waitFor("document.body.innerText.includes('Offline')", 5000, 'offline chip')
+      await page.waitFor("document.body.innerText.includes('Gateway online')", 5000, 'reachable gateway without provider')
       const text = await page.bodyText()
       assert.ok(text.includes('Sending is disabled — no inference backend is connected.'))
       assert.ok(text.includes('AI Chat'))
@@ -1576,6 +1581,17 @@ async function main() {
       assert.match(hint, /Controls are locked while a run is streaming\./)
       await page.clickButtonContaining('Stop')
       await page.waitFor("document.body.innerText.includes('Stopped — partial output retained')", 5000, 'lab stopped')
+    })
+
+    await runTest('completion: private UTF-8 budget counts multibyte input before sending', async () => {
+      resetScenario()
+      state.limits = { maxOutputTokens: 128, defaultMaxTokens: 128, maxPrefixBytes: 512 }
+      await page.navigate('/#/completion')
+      await page.waitFor("document.querySelector('#completion-prompt-hint')?.textContent.includes('512 bytes')", 5000)
+      await page.typeInto('#completion-prompt', 'ș'.repeat(257))
+      assert.equal(await page.evaluate("document.querySelector('#completion-run').disabled"), true)
+      assert.ok((await page.bodyText()).includes('514 / 512 bytes'))
+      assert.equal(state.lastRequest, null)
     })
 
     await runTest('completion: base-model continuation streams with truthful metadata, catalogue and stop', async () => {
@@ -1788,10 +1804,16 @@ async function main() {
       assert.equal(text.includes('mock-small'), false)
 
       await page.navigate('/#/settings')
-      await page.waitFor("document.body.innerText.includes('Gateway offline')", 5000, 'settings offline state')
-      text = await page.bodyText()
-      assert.ok(text.includes('diagnostics are unavailable'))
-      assert.equal(text.includes('Gateway connectivity and diagnostics'), false)
+      await page.waitFor("document.querySelector('#settings-status') !== null", 5000, 'gateway online without providers')
+      text = (await page.bodyText()).toLowerCase()
+      for (const label of ['gateway online', 'inference disabled', 'provider disconnected', 'model unavailable']) {
+        assert.ok(text.includes(label), label)
+      }
+      assert.equal(text.includes('npm run gateway'), false)
+      state.gatewayDown = true
+      await page.reload()
+      await page.waitFor("document.body.innerText.includes('Gateway unavailable')", 5000)
+      assert.equal((await page.bodyText()).includes('npm run gateway'), false)
 
       await page.navigate('/#/benchmark')
       await page.waitFor("document.body.innerText.includes('Gateway offline')", 5000, 'benchmark offline state')
@@ -1859,6 +1881,21 @@ async function main() {
       assert.deepEqual(page.pageErrors, [])
     })
 
+    await runTest('member settings: connected provider without approved model, RO/EN and no operator controls', async () => {
+      resetScenario()
+      state.missingModel = true
+      state.memberSettings = true
+      await page.navigate('/#/settings')
+      await page.waitFor("document.querySelector('#settings-status') !== null", 5000)
+      const text = (await page.bodyText()).toLowerCase()
+      assert.ok(text.includes('provider connected') && text.includes('model unavailable'))
+      assert.equal(/11434|npm run gateway|no user authentication/.test(text), false)
+      assert.equal(await page.evaluate("document.querySelector('#settings-admin-title,#settings-env-title')"), null)
+      await chooseLanguage('ro')
+      assert.ok((await page.bodyText()).toLowerCase().includes('model indisponibil'))
+      await chooseLanguage('en')
+    })
+
     await runTest('settings: read-only diagnostics, privacy status, env explanations and local preference', async () => {
       resetScenario()
       state.inferenceEnabled = false
@@ -1871,7 +1908,9 @@ async function main() {
       assert.ok(text.toLowerCase().includes('disabled by default'))
       assert.ok(text.includes('None (loopback-only design)'))
       assert.ok(text.includes('Ollama') && text.includes('LM Studio'))
-      assert.ok(text.includes('http://127.0.0.1:11434'))
+      assert.equal(text.includes('http://127.0.0.1:11434'), false)
+      assert.ok(text.toLowerCase().includes('provider connected'))
+      assert.ok(text.toLowerCase().includes('model available'))
       assert.ok(text.toLowerCase().includes('recording disabled'))
       assert.ok(text.includes('RAI_GATEWAY_ENABLE_INFERENCE'))
       assert.ok(text.includes('RAI_GATEWAY_RECORD_RUNS'))

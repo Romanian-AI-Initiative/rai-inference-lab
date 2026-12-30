@@ -1,0 +1,25 @@
+# Explicit review overlay only. No host networking, ports or HTTP provider URLs.
+# Requires the separately approved socket unit and dedicated client group.
+services:
+  app:
+    environment:
+      RAI_GATEWAY_PRIVATE_OLLAMA: 'true'
+      RAI_GATEWAY_ENABLE_INFERENCE: ${RAI_PRIVATE_ENABLE_INFERENCE:-false}
+      RAI_DEPLOY_ALLOW_INFERENCE: ${RAI_DEPLOY_ALLOW_INFERENCE:-false}
+      RAI_GATEWAY_ALLOWED_MODELS: ollama:rai-robaselm-125m-q5:latest
+      RAI_GATEWAY_MAX_OUTPUT_TOKENS: '128'
+      RAI_GATEWAY_DEFAULT_MAX_TOKENS: '128'
+      RAI_GATEWAY_MAX_CONCURRENT_RUNS: '1'
+      RAI_GATEWAY_DISCOVERY_TIMEOUT_MS: '2500'
+      RAI_GATEWAY_FIRST_TOKEN_TIMEOUT_MS: '60000'
+      RAI_GATEWAY_IDLE_TIMEOUT_MS: '30000'
+      RAI_GATEWAY_TOTAL_TIMEOUT_MS: '120000'
+    group_add:
+      - ${RAI_RELAY_CLIENT_GID:?Dedicated relay client group ID required}
+    volumes:
+      - type: bind
+        source: /run/rai-ollama
+        target: /run/rai-ollama
+        read_only: true
+        bind:
+          create_host_path: false

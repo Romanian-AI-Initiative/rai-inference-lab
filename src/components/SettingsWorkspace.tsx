@@ -16,6 +16,7 @@ import kit from './WorkspaceKit.module.css'
 import styles from './SettingsWorkspace.module.css'
 
 interface SettingsWorkspaceProps {
+  hasModels: boolean
   gatewayOnline: boolean
   gatewayLoading: boolean
   gatewayCheckedAt: string | null
@@ -23,6 +24,7 @@ interface SettingsWorkspaceProps {
 }
 
 export function SettingsWorkspace({
+  hasModels,
   gatewayOnline,
   gatewayLoading,
   gatewayCheckedAt,
@@ -33,6 +35,8 @@ export function SettingsWorkspace({
   const [preferredFormat, setPreferredFormat] = useState<ReportFormat>(() => readPreferredReportFormat())
   const [preferenceSaved, setPreferenceSaved] = useState(false)
   const data = settings.data
+  const connected = data?.providers.some(p => p.configured && p.reachable === true) === true
+  const available = connected && (data?.modelAvailable ?? hasModels)
   const refreshing = settings.loading || gatewayLoading
   const formatMs = (value: number) => {
     const ms = `${value.toLocaleString(locale)} ms`
@@ -86,8 +90,7 @@ export function SettingsWorkspace({
           </header>
           <div className={kit.cardBody}>
             <p className={kit.emptyState} role="status">
-              {t.common.gatewayAt} <code>http://127.0.0.1:8787</code> {t.settings.noConnection}{' '}
-              <code>npm run gateway</code> {t.settings.offlineHint}
+              {t.settings.noConnection}
             </p>
           </div>
         </section>
@@ -131,6 +134,23 @@ export function SettingsWorkspace({
 
       {gatewayOnline && data !== null && (
         <>
+          <div className={kit.badgeRow} role="status" id="settings-status">
+            <Badge tone="local">{t.settings.gatewayOnline}</Badge>
+            <Badge tone={data.inference.enabled ? 'local' : 'locked'}>{data.inference.enabled ? t.settings.inferenceOn : t.settings.inferenceOff}</Badge>
+            <Badge tone={connected ? 'local' : 'neutral'}>{connected ? t.settings.providerConnected : t.settings.providerDisconnected}</Badge>
+            <Badge tone={available ? 'local' : 'neutral'}>{available ? t.settings.modelAvailable : t.settings.modelUnavailable}</Badge>
+          </div>
+          {data.adminPolicy && (
+            <section className={kit.card} aria-labelledby="settings-admin-title">
+              <h2 id="settings-admin-title" className={kit.cardTitle}>{t.settings.adminPolicy}</h2>
+              <div className={kit.cardBody}>
+                <p className={kit.mono}>{data.adminPolicy.model}</p>
+                <p className={kit.hint}>{t.settings.relay}: {data.adminPolicy.relayEnabled ? t.settings.enabled : t.settings.disabled}</p>
+                <p className={kit.hint}>{t.settings.digest}: {data.adminPolicy.revision ?? '—'}</p>
+                <p className={kit.hint}>{t.settings.policyHint}</p>
+              </div>
+            </section>
+          )}
           <section className={kit.card} aria-labelledby="settings-gateway-title">
             <header className={kit.cardHeader}>
               <h2 id="settings-gateway-title" className={kit.cardTitle}>
@@ -291,7 +311,7 @@ export function SettingsWorkspace({
                 <SettingsIcon size={16} />
                 {t.settings.providers}
               </h2>
-              <Badge tone="neutral">{t.settings.loopback}</Badge>
+              <Badge tone="neutral">{t.settings.readOnly}</Badge>
             </header>
             <div className={kit.cardBody}>
               <div className={styles.providerGrid}>
@@ -311,12 +331,6 @@ export function SettingsWorkspace({
                       </div>
                     </header>
                     <div className={kit.keyGrid}>
-                      <div className={kit.keyItem}>
-                        <span className={kit.keyLabel}>{t.settings.baseUrl}</span>
-                        <span className={`${kit.keyValue} ${kit.mono}`}>
-                          {provider.baseUrl ?? t.settings.providerOff}
-                        </span>
-                      </div>
                       <div className={kit.keyItem}>
                         <span className={kit.keyLabel}>{t.settings.probe}</span>
                         <span className={kit.keyValue} title={provider.error ?? undefined}>
@@ -394,7 +408,8 @@ export function SettingsWorkspace({
                   </div>
                 </div>
                 <p className={kit.hint}>
-                  {t.settings.limitHint}
+                  {t.settings.limitHint} {data.limits.maxPrefixBytes !== null && data.limits.requestsPerMinute !== null &&
+                    t.settings.memberLimit(data.limits.maxPrefixBytes, data.limits.requestsPerMinute)}
                 </p>
               </div>
             </section>
@@ -453,7 +468,7 @@ export function SettingsWorkspace({
             </section>
           </div>
 
-          <section className={kit.card} aria-labelledby="settings-env-title">
+          {!data.gateway.authenticationEnabled && <section className={kit.card} aria-labelledby="settings-env-title">
             <header className={kit.cardHeader}>
               <h2 id="settings-env-title" className={kit.cardTitle}>
                 <InfoIcon size={16} />
@@ -487,12 +502,12 @@ export function SettingsWorkspace({
                     </tr>
                     <tr>
                       <td className={kit.mono}>RAI_GATEWAY_OLLAMA_URL</td>
-                      <td className={kit.mono}>{data.providers.find((p) => p.id === 'ollama')?.baseUrl ?? 'off'}</td>
+                      <td className={kit.mono}>{data.providers.find((p) => p.id === 'ollama')?.configured ? t.settings.configured : 'off'}</td>
                       <td>{t.settings.ollama}</td>
                     </tr>
                     <tr>
                       <td className={kit.mono}>RAI_GATEWAY_LMSTUDIO_URL</td>
-                      <td className={kit.mono}>{data.providers.find((p) => p.id === 'lmstudio')?.baseUrl ?? 'off'}</td>
+                      <td className={kit.mono}>{data.providers.find((p) => p.id === 'lmstudio')?.configured ? t.settings.configured : 'off'}</td>
                       <td>{t.settings.lmstudio}</td>
                     </tr>
                     <tr>
@@ -552,7 +567,7 @@ export function SettingsWorkspace({
                 {t.settings.restartHint}
               </p>
             </div>
-          </section>
+          </section>}
         </>
       )}
 

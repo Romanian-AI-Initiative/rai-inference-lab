@@ -1,3 +1,4 @@
+import { MODEL_REF, MAX_OUTPUT } from './privateOllamaPolicy.ts'
 import { validateLocalHttpUrl, validateLocalOrigin, validatePublicOrigin } from '../src/lib/networkBoundary.ts'
 
 export const GATEWAY_HOST = '127.0.0.1'
@@ -31,6 +32,7 @@ export interface AuthConfig {
 export interface GatewayConfig {
   port: number
   cpuEnabled?: boolean
+  privateOllama?: boolean
   inferenceEnabled: boolean
   maxBodyBytes: number
   maxConcurrentRuns: number
@@ -388,8 +390,19 @@ export function loadConfigFromEnv(env: Record<string, string | undefined> = proc
     env.RAI_GATEWAY_ALLOWED_ORIGINS?.trim())) {
     throw new Error('Unsafe or incomplete CPU deployment configuration.')
   }
+  const privateOllama = parseBoolean(env.RAI_GATEWAY_PRIVATE_OLLAMA, false, 'RAI_GATEWAY_PRIVATE_OLLAMA')
+  if (privateOllama && (auth === null || auth.githubOrg.toLowerCase() !== DEFAULT_GITHUB_ORG.toLowerCase() ||
+    cpuEnabled || providers.length !== 0 || maxConcurrentRuns !== 1 || maxOutputTokens !== MAX_OUTPUT ||
+    allowedModels?.length !== 1 || allowedModels[0] !== MODEL_REF || env.RAI_GATEWAY_ALLOWED_ORIGINS?.trim() ||
+    parseBoolean(env.RAI_GATEWAY_REQUIRE_RESIDENT_MODEL, false, 'RAI_GATEWAY_REQUIRE_RESIDENT_MODEL') ||
+    parseBoolean(env.RAI_GATEWAY_RECORD_RUNS, false, 'RAI_GATEWAY_RECORD_RUNS') ||
+    parseBoolean(env.RAI_GATEWAY_RECORD_PROMPTS, false, 'RAI_GATEWAY_RECORD_PROMPTS') ||
+    discoveryTimeoutMs > 5000 || idleTimeoutMs > 30000 || firstTokenTimeoutMs > 60000 || totalTimeoutMs > 120000)) {
+    throw new Error('Unsafe or incomplete private Ollama deployment configuration.')
+  }
   return {
     port,
+    privateOllama,
     cpuEnabled,
     inferenceEnabled,
     ...DEFAULT_LIMITS,
