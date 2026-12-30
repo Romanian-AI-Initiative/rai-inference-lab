@@ -794,14 +794,31 @@ test('sign-in page, methods and unknown auth routes behave safely', async (t) =>
   assert.match(String(page.headers['content-type']), /^text\/html/)
   assert.equal(page.headers['content-security-policy'], PREVIEW_SECURITY_HEADERS['Content-Security-Policy'])
   assert.equal(page.headers['x-frame-options'], 'DENY')
-  assert.match(page.body, /Sign in with GitHub/)
+  assert.match(page.body, /Autentifică-te cu GitHub/)
+  assert.match(page.body, /<html lang="ro">/)
+  assert.match(page.body, /O contribuție independentă/)
+  assert.doesNotMatch(page.body, /<script|Sign in with GitHub/i)
   assert.match(page.body, /Romanian-AI-Initiative/)
   assert.equal(page.body.includes('test-client-secret'), false)
 
   const errorPage = await rawRequest(fixture.gateway.baseUrl, {
     path: '/api/auth/login?error=membership_required',
   })
-  assert.match(errorPage.body, /not an active member/)
+  assert.match(errorPage.body, /nu este membru activ/)
+  assert.match(errorPage.body, /lang=en&amp;error=membership_required/)
+  const english = await rawRequest(fixture.gateway.baseUrl, {
+    path: '/api/auth/login?lang=en&error=membership_required',
+    headers: { Cookie: '__Host-rai_lang=ro' },
+  })
+  assert.match(english.body, /not an active member/)
+  assert.match(english.body, /Sign in with GitHub/)
+  assert.match(String(english.headers['set-cookie']), /__Host-rai_lang=en; Path=\/; Max-Age=31536000; Secure; SameSite=Lax/)
+  const remembered = await rawRequest(fixture.gateway.baseUrl, {
+    path: '/api/auth/login?lang=invalid&error=invalid_state',
+    headers: { Cookie: '__Host-rai_lang=en' },
+  })
+  assert.match(remembered.body, /Sign-in could not be verified/)
+  assert.equal(remembered.headers['set-cookie'], undefined)
 
   const { sessionCookie } = await loginSuccess(fixture)
   const redirect = await rawRequest(fixture.gateway.baseUrl, {

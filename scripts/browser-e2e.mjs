@@ -14,7 +14,7 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { AUTH_PAGE_HEADERS, renderLoginPage } from '../server/auth/loginPage.ts'
+import { AUTH_PAGE_HEADERS, loginLanguage, renderLoginPage } from '../server/auth/loginPage.ts'
 import { PREVIEW_SECURITY_HEADERS } from '../vite.headers.ts'
 
 const projectRoot = resolve(fileURLToPath(new URL('..', import.meta.url)))
@@ -824,8 +824,11 @@ async function startMockServer() {
   const server = createServer((req, res) => {
     const pathname = (req.url ?? '/').split('?')[0]
     if (pathname === '/api/auth/login') {
+      const { searchParams } = new URL(req.url, 'http://127.0.0.1')
+      const { language, cookie } = loginLanguage(searchParams, req.headers.cookie)
+      if (cookie) res.setHeader('Set-Cookie', cookie)
       res.writeHead(200, AUTH_PAGE_HEADERS)
-      res.end(renderLoginPage(null, 'Romanian-AI-Initiative'))
+      res.end(renderLoginPage(searchParams.get('error'), 'Romanian-AI-Initiative', language))
       return
     }
     if (pathname.startsWith('/api/')) {
@@ -2228,14 +2231,25 @@ async function main() {
         await page.cdp.send('Emulation.setDeviceMetricsOverride', {
           width, height, deviceScaleFactor: 1, mobile: width < 600,
         })
-        for (const screen of ['sidebar', 'login']) {
-          if (screen === 'sidebar') {
-            await page.navigate('/#/chat')
-          } else {
+        await page.navigate('/#/chat')
+        await chooseLanguage('ro')
+        const images = new Set()
+        for (const screen of ['sidebar', 'ro', 'en']) {
+          if (screen === 'ro') {
             await page.cdp.send('Page.navigate', { url: `${baseUrl}/api/auth/login` })
+          } else if (screen === 'en') {
+            await page.clickSelector('nav a[lang=en]')
           }
-          const selector = screen === 'sidebar' ? 'aside img' : 'h1 img'
+          const selector = screen === 'sidebar' ? 'aside img' : `html[lang=${screen}] h1 img`
           await page.waitFor(`document.querySelector('${selector}')?.naturalWidth > 0`)
+          if (screen !== 'sidebar') {
+            images.add(await page.evaluate('document.querySelector("h1 img").src'))
+            const text = await page.bodyText()
+            assert.ok(text.includes(screen === 'ro' ? 'Autentifică-te cu GitHub' : 'Sign in with GitHub'))
+            assert.ok(text.includes(screen === 'ro' ? 'O contribuție independentă' : 'An independent contribution'))
+            assert.ok(await page.evaluate(`Array.from(document.querySelector('main').children).every((el, i, all) =>
+              !i || el.getBoundingClientRect().top >= all[i - 1].getBoundingClientRect().bottom)`))
+          }
           const rendered = await page.evaluate(`(async () => {
             const logo = document.querySelector('${selector}');
             const icons = [];
@@ -2256,6 +2270,13 @@ async function main() {
           assert.deepEqual(rendered, { icons: [[32, 32], [180, 180]], fits: true, proportional: true })
           assert.deepEqual(await page.cssViolations(), [])
         }
+        assert.equal(images.size, 2)
+        await page.navigate('/#/chat')
+        await page.waitFor("document.documentElement.lang === 'en'")
+        await page.cdp.send('Page.navigate', { url: `${baseUrl}/api/auth/login?error=membership_required` })
+        await page.waitFor("document.querySelector('.alert')?.textContent.includes('not an active member')")
+        await page.clickSelector('nav a[lang=ro]')
+        await page.waitFor("document.querySelector('.alert')?.textContent.includes('nu este membru activ')")
       })
     }
   } finally {
