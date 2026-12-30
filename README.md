@@ -152,7 +152,7 @@ The default test suite uses mocked providers and a mocked gateway. It does not p
 
 **Planned or not included**
 
-- **Rai-150M-Base:** The optional CPU worker and gateway adapter are prepared and tested only with synthetic fixtures. No Rai weights or live backend are connected. Public Compose remains inference-disabled. See [G5 CPU review](G5-CPU-REVIEW.md) for metadata, tests and approval gates. See [completion](COMPLETION.md).
+- **Rai-150M-Base:** The optional CPU worker and gateway adapter are prepared and tested only with synthetic fixtures. No Rai weights or live backend are connected. Public Compose remains inference-disabled. See [Text Completion](COMPLETION.md) for model metadata, testing and deployment prerequisites.
 - Public or hosted inference services, automated VPS/Coolify provisioning, external cloud providers and paid APIs (only an inference-disabled Coolify deployment recipe is provided).
 - Browser-side live benchmark execution (currently dry-run planning only).
 - Model download, pull, load or unload controls; user accounts or authentication.
