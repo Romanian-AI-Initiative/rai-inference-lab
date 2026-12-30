@@ -108,7 +108,7 @@ An optional inference-disabled Coolify deployment is documented in [DEPLOYMENT.m
 
 ## Rai-150M-Base integration status
 
-Rai-150M-Base now has a truthful catalogue entry, a dedicated base-model Text Completion workspace and a capability-driven provider-adapter contract (`streamCompletion`) documented in [COMPLETION.md](COMPLETION.md). It is still **not connected or operational**: no weights, tokeniser, training scripts, CPU/Transformers service, real adapter instance, configuration or scheduling are present. Any future backend would run separately and integrate behind the adapter boundary while preserving loopback-only security, explicit inference gating, auth/CSRF/origin protections and honest metadata/telemetry reporting. The not-executed VPS checklist is in [VPS-INTEGRATION-READINESS.md](VPS-INTEGRATION-READINESS.md).
+**Rai-150M-Base:** The optional CPU worker and gateway adapter are prepared and tested only with synthetic fixtures. No Rai weights or live backend are connected. Public Compose remains inference-disabled. See [G5 CPU review](G5-CPU-REVIEW.md) for metadata, tests and approval gates. See [completion](COMPLETION.md).
 
 ## Storage and lifecycle
 

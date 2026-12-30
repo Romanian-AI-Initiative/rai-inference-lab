@@ -329,7 +329,7 @@ and keep the existing web deployment in its inference-disabled state.
 
 ## Text Completion / base-model provider (not enabled)
 
-The gateway now also exposes `POST /api/completion` for base-model continuation, behind the same inference-disabled default, loopback boundary, authentication/CSRF/origin protections and provider-adapter contract. No Rai-150M-Base backend or weights are present; the catalogue entry is explicitly `catalogue-only` and not connected. Any future CPU inference service remains a separate, approved integration governed by [VPS-INTEGRATION-READINESS.md](VPS-INTEGRATION-READINESS.md); keep `compose.yaml` inference-disabled and provider-disabled until Founder approval.
+**Rai-150M-Base:** The optional CPU worker and gateway adapter are prepared and tested only with synthetic fixtures. No Rai weights or live backend are connected. Public Compose remains inference-disabled. See [G5 CPU review](G5-CPU-REVIEW.md) for metadata, tests and approval gates. See [completion](COMPLETION.md).
 
 ## Security risks and residual limitations
 

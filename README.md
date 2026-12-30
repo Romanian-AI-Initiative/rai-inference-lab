@@ -4,7 +4,7 @@ RAI Inference Lab is a local-first interface for Romanian and English AI chat, b
 
 > **Attribution:** Originally created by Andrei Cosma as an independent contribution to the Romanian AI Initiative (RAI).
 
-> **Project status:** This repository is a local research and engineering preview. Live inference is disabled by default and must be explicitly enabled by the operator on their own machine. This repository does not provide a public inference service, hosted API or cloud infrastructure; an optional, inference-disabled Coolify container deployment recipe is included for founder review only (not deployed) — see [DEPLOYMENT.md](DEPLOYMENT.md). **Rai-150M-Base has a truthful catalogue entry and a prepared text-completion interface/contract, but no weights, runtime or connected backend are included in this release** — see [COMPLETION.md](COMPLETION.md) and [LIMITATIONS.md](LIMITATIONS.md).
+> **Project status:** This repository is a local research and engineering preview. Live inference is disabled by default and must be explicitly enabled by the operator on their own machine. This repository does not provide a public inference service, hosted API or cloud infrastructure; an optional, inference-disabled Coolify container deployment recipe is included for founder review only (not deployed) — see [DEPLOYMENT.md](DEPLOYMENT.md). **Rai-150M-Base has a truthful catalogue entry and a prepared text-completion interface/contract, but no weights or connected backend are included in this release** — see [COMPLETION.md](COMPLETION.md) and [LIMITATIONS.md](LIMITATIONS.md).
 
 ## What it does today
 
@@ -152,7 +152,7 @@ The default test suite uses mocked providers and a mocked gateway. It does not p
 
 **Planned or not included**
 
-- **Rai-150M-Base integration:** catalogue entry and completion API/UI/provider-adapter contract are prepared, but no model weights, training pipeline, CPU runtime, adapter instance or verified backend for Rai-150M-Base is present in this repository. See [COMPLETION.md](COMPLETION.md) and [VPS-INTEGRATION-READINESS.md](VPS-INTEGRATION-READINESS.md).
+- **Rai-150M-Base:** The optional CPU worker and gateway adapter are prepared and tested only with synthetic fixtures. No Rai weights or live backend are connected. Public Compose remains inference-disabled. See [G5 CPU review](G5-CPU-REVIEW.md) for metadata, tests and approval gates. See [completion](COMPLETION.md).
 - Public or hosted inference services, automated VPS/Coolify provisioning, external cloud providers and paid APIs (only an inference-disabled Coolify deployment recipe is provided).
 - Browser-side live benchmark execution (currently dry-run planning only).
 - Model download, pull, load or unload controls; user accounts or authentication.

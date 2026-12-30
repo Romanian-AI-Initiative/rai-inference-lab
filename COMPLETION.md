@@ -1,6 +1,6 @@
 # Text Completion — base-model UI, API and provider contract
 
-> **Status:** Local base-model text-completion support is implemented and verified with mocked providers only. The **Rai-150M-Base** entry is a truthful repository catalogue entry: **no Rai-150M-Base weights, tokeniser, runtime or local inference backend is present, connected or verified in this release.** The public container deployment remains inference-disabled and provider-disabled. See [VPS-INTEGRATION-READINESS.md](VPS-INTEGRATION-READINESS.md) for the separate, not-executed VPS checklist.
+> **Status:** The optional CPU worker and gateway adapter are prepared and tested only with synthetic fixtures. No Rai weights or live backend are connected. Public Compose remains inference-disabled. See [G5 CPU review](G5-CPU-REVIEW.md) for metadata, tests and approval gates.
 
 ## 1. Chat vs base-model text completion
 
@@ -38,9 +38,9 @@ The gateway rejects incompatible combinations with `400 capability_mismatch` bef
   "availability": "catalogue-only",
   "connected": false,
   "provider": null,
-  "revision": null,
-  "contextWindow": null,
-  "licence": "unverified",
+  "revision": "9f8cf0dc50568a07ee6d65f01e64c20fe9cd6a6a",
+  "contextWindow": 4096,
+  "licence": "apache-2.0",
   "notes": "Pretrained base language model for raw text completion only (not a chat or instruction-tuned assistant). Catalogue entry only: no local inference backend is connected or verified..."
 }
 ```
@@ -49,9 +49,9 @@ Truthfulness rules:
 
 - `rai-llm/rai-150m-base` is classified as a **base language model**, not a chatbot/instruction-tuned assistant (`chat: false`, `instructionTuned: false`).
 - It is **not connected**, **not discovered**, **not resident**, and never appears as an operational provider model.
-- Unknown fields (`provider`, `revision`, `contextWindow`, licence) are explicitly `null`/`unverified` rather than invented.
+- Published metadata does not establish residency. The catalogue provider stays null.
 - The model selector in Text Completion lists only discovered completion-eligible provider models; the catalogue entry is displayed separately with a **Catalogue only · not connected** badge and cannot be selected for generation.
-- A future verified backend may report `rai-llm/rai-150m-base` through a provider adapter (for example `rai-cpu:rai-llm/rai-150m-base`); only then would it become eligible. No such backend exists in this repository.
+- Only verified discovery of `cpu:rai-llm/rai-150m-base` replaces this disconnected card with an eligible CPU model.
 
 ## 3. User interface
 
@@ -159,26 +159,8 @@ Implemented adapters:
 - **OllamaAdapter** — `streamCompletion` calls `POST /api/generate` with `{ model, prompt, raw: true, stream: true, options: { temperature, top_p, num_predict, seed? } }`, parses NDJSON `response` frames and final `done` frame/telemetry (`eval_count`, `eval_duration`, `done_reason`). It never calls `/api/chat` for completion.
 - **OpenAiCompatibleAdapter** — `streamCompletion` calls `POST /completions` (relative to the validated `/v1` base URL) with `{ model, prompt, stream: true, stream_options: { include_usage: true }, temperature, top_p, max_tokens, seed? }`, parses SSE `choices[0].text` deltas and final finish/usage telemetry. It never calls `/chat/completions` for completion.
 
-### Future CPU / Transformers backend (not implemented)
+### Optional CPU / Transformers backend
 
-A future Python/Transformers CPU service or other compatible backend should:
+The optional CPU worker and gateway adapter are prepared and tested only with synthetic fixtures. No Rai weights or live backend are connected. Public Compose remains inference-disabled. See [G5 CPU review](G5-CPU-REVIEW.md) for metadata, tests and approval gates.
 
-1. Run as a **separate process/service** from the public-facing web container, bound to loopback/private networking only; never expose a public port.
-2. Implement the adapter contract above (new provider adapter in `server/adapters/`, with validated loopback base URL and explicit provider ID), or implement a completion adapter reusing the same request/response normalisation and truthful metadata rules.
-3. Advertise `capabilities.textCompletion: true`, optional `revision` (pinned model commit/hash) and residency/context metadata only when actually known.
-4. Keep the gateway inference gate (`RAI_GATEWAY_ENABLE_INFERENCE`), model allowlist, concurrency/timeouts, auth/CSRF/origin enforcement and deployment inference-disabled defaults unchanged.
-5. Never fabricate tokens, telemetry or success; if the backend is unavailable, `listModels`/`streamCompletion` must produce structured errors and the UI stays disabled/unavailable.
-
-## 6. Security boundaries and deployment compatibility
-
-- No new environment variables were required; safe defaults are unchanged.
-- `compose.yaml`, Dockerfile hardening, nginx ingress, authentication modes and provider-off defaults are unchanged.
-- No model download, network port opening, external AI request or spending was performed.
-- The completion path reuses the same validation, body limits, concurrency gate, timeout/cancellation, logging redaction and authentication middleware as existing inference routes.
-
-## 7. What remains unimplemented
-
-- No Rai-150M-Base weights, tokeniser, Python/Transformers CPU service, model licence verification or real inference provider are included or connected.
-- No verified real-model performance numbers or benchmark results are claimed.
-- No automatic prompt/result persistence, model download/load/unload, or public inference service.
-- VPS integration is deliberately **not executed**; see [VPS-INTEGRATION-READINESS.md](VPS-INTEGRATION-READINESS.md) for the Founder checklist.
+`RAI_GATEWAY_CPU` selects the fixed Unix socket adapter only with approved deployment, GitHub authentication, strict residency, single model and slot, no HTTP providers or recording. Worker token limits are 512 input and 128 new tokens. See the review for additional guards.

@@ -1,13 +1,13 @@
 # VPS Integration Readiness Checklist — Rai-150M-Base CPU completion
 
-> **Status: PLANNING ONLY — NOT EXECUTED.**
+> **VPS deployment not executed.** [G5 CPU review](G5-CPU-REVIEW.md) supersedes the initial planning assumptions below; deployment checks are still pending.
 > No VPS, Coolify, DNS, firewall, model download, inference service, network port or spending change was performed by this task. This checklist is for Founder review before any future approved integration. The current public deployment must remain inference-disabled and provider-disabled.
 
 ## 0. Current state (verified)
 
 - [x] Repository has a truthful catalogue entry for `rai-llm/rai-150m-base` (`base`, `chat: false`, `textCompletion: true`, `catalogue-only`, `connected: false`).
 - [x] Text Completion UI and `POST /api/completion` contract implemented and verified locally with mocked providers only.
-- [x] Provider adapter contract (`streamCompletion`, capability metadata, optional revision) prepared; no real CPU backend implemented.
+- [x] Provider adapter contract (`streamCompletion`, capability metadata, optional revision) prepared; optional CPU implementation verified with synthetic fixtures.
 - [x] Public deployment remains inference-disabled/provider-disabled; authentication boundary preserved.
 - [ ] Real Rai-150M-Base backend implemented and connected (not in this task).
 - [ ] Real model inference/performance verified (not in this task).
@@ -16,7 +16,7 @@
 
 Use actual measurements once the real model artefact and tokeniser are inspected; do not assume numbers from the model name.
 
-- [ ] Confirm exact parameter count, dtype/quantisation, context window and tokeniser files from the pinned model artefact (currently unknown in this repository).
+- [ ] Confirm exact parameter count, dtype/quantisation, context window and tokeniser files from the pinned model artefact (published metadata in G5 review; actual files pending).
 - [ ] Measure process RAM: weights + KV cache at target context length + runtime buffers/threads. Plan headroom (e.g. ≥ 1.5× measured peak) plus OS/web/gateway overhead.
 - [ ] Measure CPU thread performance and latency for target `max_new_tokens` with realistic Romanian prefixes.
 - [ ] Confirm disk space for model weights, tokeniser, Python/Transformers runtime and image layers; ensure read-only application filesystem is not used for mutable model caches.
@@ -35,7 +35,7 @@ Use actual measurements once the real model artefact and tokeniser are inspected
 
 - [ ] Locate and read the model licence/card for the exact pinned artefact.
 - [ ] Confirm licence permits intended use, redistribution/processing on the VPS and any Romanian/English evaluation.
-- [ ] Record licence name, URL/digest and any attribution obligations; keep repository catalogue `licence: "unverified"` until verified.
+- [ ] Record licence name, URL/digest and any attribution obligations; catalogue reflects publisher declaration; Founder acceptance pending.
 - [ ] Escalate any unclear/restrictive terms to Founder before download or deployment.
 
 ## 4. Isolated inference service

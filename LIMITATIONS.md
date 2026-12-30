@@ -17,7 +17,7 @@ This document describes the known boundaries of the current public release. The 
 
 ## Planned work — not implemented
 
-- **Rai-150M-Base integration is prepared but not connected.** A truthful catalogue entry (`catalogue-only`, base model, text-completion only, not connected), dedicated Text Completion UI and capability-driven provider-adapter contract are implemented and verified with mocked providers; no Rai-150M-Base weights, tokeniser, CPU/Transformers runtime, real adapter instance, configuration, licence verification or real inference evaluation results are present in this repository. See [COMPLETION.md](COMPLETION.md) and [VPS-INTEGRATION-READINESS.md](VPS-INTEGRATION-READINESS.md).
+- **Rai-150M-Base:** The optional CPU worker and gateway adapter are prepared and tested only with synthetic fixtures. No Rai weights or live backend are connected. Public Compose remains inference-disabled. See [G5 CPU review](G5-CPU-REVIEW.md) for metadata, tests and approval gates. See [completion](COMPLETION.md).
 - Public or hosted inference endpoints and automated VPS/Coolify provisioning are not implemented. Only an inference-disabled, review-only container deployment recipe ([DEPLOYMENT.md](DEPLOYMENT.md)) is included.
 - Cloud provider integrations, paid APIs, model download/management, user accounts/authentication and browser-based live benchmark execution are not implemented.
 
