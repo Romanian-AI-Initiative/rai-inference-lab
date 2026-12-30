@@ -17,10 +17,17 @@ const labels = new Map([
   ['Exact numbered list', 'Listă numerotată exactă'], ['Logical sequence', 'Serie logică'],
   ['Train average speed', 'Viteza medie a trenului'], ['Unknown passenger count', 'Număr necunoscut de pasageri'],
   ['Original project-local synthetic content (no third-party material)', 'Conținut sintetic original al proiectului (fără materiale terțe)'],
+  ['Diacritics restoration', 'Restaurarea diacriticelor'],
+  ['Romanian thousands separator', 'Separatorul de mii în română'],
+  ['Ambiguity without diacritics', 'Ambiguitate în lipsa diacriticelor'],
+  ['diacritics', 'diacritice'], ['number-format', 'format numeric'],
+  ['romanian-specific', 'specific limbii române'],
 ])
 
+const englishLabels = new Map([...labels].map(([english, romanian]) => [romanian, english]))
+
 export function benchmarkLabel(value: string, language: Language): string {
-  return language === 'ro' ? labels.get(value) ?? value : value
+  return (language === 'ro' ? labels : englishLabels).get(value) ?? value
 }
 
 export function categoryLabel(category: string, language: Language): string {

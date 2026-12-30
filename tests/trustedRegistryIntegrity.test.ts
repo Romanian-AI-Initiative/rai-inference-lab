@@ -378,7 +378,7 @@ test('Fresh-process registry initialization rejects missing, unexpected, altered
 
 test('Trusted registry and definitions are frozen; mutation attempts cannot alter grading, runner or export decisions', async (t) => {
   const registry = getTrustedCaseRegistry()
-  assert.equal(registry.size, 12)
+  assert.equal(registry.size, 15)
   assert.equal(Object.isFrozen(registry), true)
   const key = 'en-coding-sumeven-01@2'
   const definition = registry.get(key)

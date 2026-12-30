@@ -323,7 +323,7 @@ test('benchmark CLI plan works offline and run is refused without double approva
   assert.equal(plan.status, 0, plan.stderr)
   const parsed = JSON.parse(plan.stdout) as { dryRun: boolean; totalCases: number; entries: Array<{ status: string }> }
   assert.equal(parsed.dryRun, true)
-  assert.equal(parsed.totalCases, 12)
+  assert.equal(parsed.totalCases, 15)
   assert.ok(parsed.entries.every((entry) => entry.status === 'NOT_RUN'))
 
   const refusedNoEnv = spawnSync(

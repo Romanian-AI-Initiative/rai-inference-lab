@@ -51,6 +51,24 @@ test('normaliseText and extractNumber handle diacritics, case, whitespace and de
   assert.equal(extractNumber('nu există număr'), null)
 })
 
+test('normaliseText treats equivalent Unicode spellings as equal but keeps diacritics significant', () => {
+  const equivalent = [
+    ['ş', 'ș'], ['Ş', 'Ș'], ['ţ', 'ț'], ['Ţ', 'Ț'],
+    ['şi ţara', 'și țara'], ['şi țara', 'și țara'], ['și ţara', 'și țara'],
+  ]
+  
+  for (const [legacy, modern] of equivalent) {
+    for (const form of ['NFC', 'NFD'] as const) {
+      assert.equal(normaliseText(legacy.normalize(form)), modern, `${legacy} ${form}`)
+      assert.equal(normaliseText(modern.normalize(form)), modern, `${modern} ${form}`)
+    }
+  }
+  for (const letter of ['ă', 'â', 'î', 'ș', 'ț']) {
+    assert.equal(normaliseText(letter.normalize('NFD')), letter)
+    assert.notEqual(normaliseText(letter), normaliseText(letter, { stripDiacritics: true }))
+  }
+})
+
 test('numeric grader accepts within tolerance and rejects wrong or missing answers', () => {
   const logic = caseById('ro-logic-series-01')
   assert.equal(gradeCase(logic, { output: '42', technicalStatus: 'completed' }).status, 'PASS')
@@ -389,4 +407,33 @@ test('Malformed grader discriminators are rejected safely without throwing or co
   })
   assert.equal(nullGraded.status, 'NEEDS_REVIEW')
   assert.equal(typeof nullGraded.rationale, 'string')
+})
+
+test('Romanian-specific seed cases accept valid spellings and reject wrong answers', () => {
+  const load = (id: string) =>
+    JSON.parse(
+      readFileSync(new URL(`../benchmarks/cases/v0.1/ro/${id}.json`, import.meta.url), 'utf8'),
+    ) as BenchmarkCase
+  const status = (id: string, output: string) =>
+    gradeCase(load(id), { output, technicalStatus: 'completed', finishReason: 'stop' }).status
+
+  for (const output of ['4850', '4.850', '4 850', '4\u00a0850']) {
+    assert.equal(status('ro-math-thousands-01', output), 'PASS', output)
+  }
+  for (const output of ['4950', '4.85', '-744.4']) {
+    assert.equal(status('ro-math-thousands-01', output), 'FAIL', output)
+  }
+
+  const restored = 'Fata a mâncat o plăcintă în pădure și i-a mulțumit bunicii.'
+  for (const output of [restored, restored.slice(0, -1), restored.replace('ș', 'ş').replace('ț', 'ţ')]) {
+    assert.equal(status('ro-instruction-diacritics-01', output), 'PASS', output)
+  }
+  for (const output of [
+    restored.replace('Fata', 'Fată'),
+    'Fata a mancat o placinta in padure si i-a multumit bunicii.',
+  ]) {
+    assert.equal(status('ro-instruction-diacritics-01', output), 'FAIL', output)
+  }
+
+  assert.equal(status('ro-uncertainty-diacritics-01', 'Am văzut fata.'), 'NEEDS_REVIEW')
 })

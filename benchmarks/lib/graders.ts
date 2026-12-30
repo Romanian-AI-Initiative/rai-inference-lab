@@ -34,10 +34,12 @@ export interface NormaliseOptions {
 
 /** Normalises text for deterministic comparison (diacritics, case, whitespace). */
 export function normaliseText(value: string, options: NormaliseOptions = {}): string {
-  let result = value
+  let result = value.normalize('NFD').replace(/([st])\u0327/gi, '$1\u0326')
   if (options.stripDiacritics === true) {
     result = result.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
   }
+
+  result = result.normalize('NFC')
   if (options.caseInsensitive === true) result = result.toLowerCase()
   return result.replace(/\s+/g, ' ').trim()
 }
