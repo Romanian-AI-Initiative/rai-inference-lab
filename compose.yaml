@@ -9,11 +9,16 @@
 #
 # Required environment (set in Coolify, never commit real values):
 #   RAI_PUBLIC_ORIGIN         e.g. https://rai.example.com
-#   RAI_BASIC_AUTH_USER       ingress Basic Auth username
-#   RAI_BASIC_AUTH_PASSWORD   ingress Basic Auth password (>= 16 chars, secret)
+#   RAI_AUTH_MODE             github (required for private discovery)
+#   RAI_RELAY_CLIENT_GID      verified host rai-ollama-client GID (986 on the
+#                             current VPS; confirm before deployment)
+#   RAI_AUTH_GITHUB_CLIENT_ID, RAI_AUTH_GITHUB_CLIENT_SECRET (GitHub OAuth only)
+#   RAI_BASIC_AUTH_USER/PASSWORD (basic and github-basic modes only)
 #
-# Inference is hard-disabled here and no model provider is configured. Enabling
-# it requires an explicit, reviewed change to this file and founder approval.
+# Private host Ollama discovery is mounted read-only from /run/rai-ollama.
+# Generation remains hard-disabled (host relay and application gates) and both
+# direct HTTP provider URLs stay off. Enabling generation requires a separate
+# reviewed deployment and Founder approval.
 
 name: rai-inference-lab
 
@@ -39,11 +44,26 @@ services:
       - RAI_AUTH_GITHUB_ORG=${RAI_AUTH_GITHUB_ORG:-Romanian-AI-Initiative}
       - RAI_AUTH_SESSION_TTL_SECONDS=${RAI_AUTH_SESSION_TTL_SECONDS:-28800}
       - RAI_AUTH_MEMBERSHIP_TTL_SECONDS=${RAI_AUTH_MEMBERSHIP_TTL_SECONDS:-300}
+      # Private host relay discovery only: fixed allowlist and bounded limits.
+      # Generation is pinned off here and on the host relay.
+      - RAI_GATEWAY_PRIVATE_OLLAMA=true
       - RAI_GATEWAY_ENABLE_INFERENCE=false
+      - RAI_DEPLOY_ALLOW_INFERENCE=false
       - RAI_GATEWAY_OLLAMA_URL=off
       - RAI_GATEWAY_LMSTUDIO_URL=off
+      - RAI_GATEWAY_ALLOWED_MODELS=ollama:rai-robaselm-125m-q5:latest
+      - RAI_GATEWAY_MAX_OUTPUT_TOKENS=128
+      - RAI_GATEWAY_DEFAULT_MAX_TOKENS=128
+      - RAI_GATEWAY_MAX_CONCURRENT_RUNS=1
+      - RAI_GATEWAY_DISCOVERY_TIMEOUT_MS=2500
+      - RAI_GATEWAY_FIRST_TOKEN_TIMEOUT_MS=60000
+      - RAI_GATEWAY_IDLE_TIMEOUT_MS=30000
+      - RAI_GATEWAY_TOTAL_TIMEOUT_MS=120000
       - RAI_GATEWAY_RECORD_RUNS=false
       - RAI_GATEWAY_RECORD_PROMPTS=false
+      # Non-secret host GID mirrored from the required Compose variable so the
+      # entrypoint can validate it before the gateway starts.
+      - RAI_RELAY_CLIENT_GID=${RAI_RELAY_CLIENT_GID:?Set verified host rai-ollama-client GID (986 on the current VPS)}
     expose:
       - "8080"
     read_only: true
@@ -56,6 +76,18 @@ services:
     mem_limit: 256m
     cpus: 0.50
     pids_limit: 128
+    # Read-only directory containing the host relay socket. create_host_path
+    # false fails closed instead of creating an empty host directory.
+    volumes:
+      - type: bind
+        source: /run/rai-ollama
+        target: /run/rai-ollama
+        read_only: true
+        bind:
+          create_host_path: false
+    # Verified host group of the dedicated relay socket (currently GID 986).
+    group_add:
+      - ${RAI_RELAY_CLIENT_GID:?Set verified host rai-ollama-client GID (986 on the current VPS)}
     healthcheck:
       test: ["CMD", "/app/deploy/healthcheck.sh"]
       interval: 30s
