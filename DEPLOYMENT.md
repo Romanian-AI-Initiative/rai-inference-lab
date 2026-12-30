@@ -58,7 +58,12 @@ Single application container (non-root, read-only root filesystem)
 | `public/rai-deploy-config.js`, `index.html` | Runtime deployment config script; ships with deployment mode disabled (`null`). |
 | `server/config.ts` | New optional `RAI_GATEWAY_PUBLIC_ORIGIN` (exact https origin); when set, replaces the default loopback origin list and is validated strictly. |
 | `tests/deploymentConfig.test.ts` | Regression tests for deployment origin, runtime config, gateway origin handling and static deployment hardening. |
-| `DEPLOYMENT.md`, `README.md`, `LIMITATIONS.md`, `SECURITY.md`, `ARCHITECTURE.md`, `.env.example` | Documentation and environment reference updates. |
+| `AUTHENTICATION.md` | GitHub OAuth authentication design, OAuth App setup, Coolify rollout/rollback and security model. |
+| `server/auth/*`, `server/config.ts`, `server/gateway.ts`, `server/errors.ts` | Optional GitHub OAuth authorization-code flow, session store, membership verification, CSRF/Origin enforcement and login page. |
+| `deploy/nginx-auth/*`, `deploy/nginx.conf`, `deploy/docker-entrypoint.sh` | Mode-selected authentication snippets (`basic` default, `github`, `github-basic`), `auth_request` static gating and safe access logs. |
+| `src/lib/authClient.ts`, `src/lib/useAuthSession.ts`, `src/components/TopHeader.tsx` | Same-origin session status, CSRF header on state-changing requests, signed-in label and sign-out control. |
+| `tests/auth.test.ts`, `tests/authClient.test.ts`, `tests/deploymentConfig.test.ts` | OAuth/session/negative-security tests and deployment hardening tests. |
+| `DEPLOYMENT.md`, `AUTHENTICATION.md`, `README.md`, `LIMITATIONS.md`, `SECURITY.md`, `ARCHITECTURE.md`, `.env.example`, `deploy/env.example` | Documentation and environment reference updates. |
 
 ## Security model and the opt-in deployment origin
 
@@ -98,17 +103,37 @@ for deployment and requires founder approval as part of this review.
 
 ### Ingress and authentication
 
-- All frontend files and all `/api/*` routes require **HTTP Basic Auth**.
+Two authentication modes are available; **the default is the existing Basic
+Auth fallback**, and GitHub OAuth is opt-in and not yet approved for
+deployment (full design, GitHub OAuth App setup, rollout and rollback in
+[AUTHENTICATION.md](AUTHENTICATION.md)):
+
+- `RAI_AUTH_MODE=basic` *(default, unchanged)* — all frontend files and
+  `/api/*` routes require HTTP Basic Auth (`RAI_BASIC_AUTH_USER` /
+  `RAI_BASIC_AUTH_PASSWORD`).
+- `RAI_AUTH_MODE=github` — GitHub OAuth authorization-code flow restricted to
+  verified active members of `Romanian-AI-Initiative`; static content is gated
+  by nginx `auth_request` and every `/api/*` route is enforced by the gateway's
+  session middleware. Per-user sessions, secure `__Host-` HttpOnly cookies,
+  CSRF tokens, Origin checks, session expiry and periodic GitHub membership
+  revalidation apply.
+- `RAI_AUTH_MODE=github-basic` — staged verification mode requiring both Basic
+  Auth and a GitHub OAuth session.
+
+All modes share the following:
+
 - `/healthz` is unauthenticated and returns only `ok` (liveness).
 - `/internal/gateway-health` is unauthenticated but allowed only from
   `127.0.0.1` inside the container; requests through the proxy receive 403.
+  Public requests to `/api/internal/health` and `/api/auth/verify` receive 404.
 - The `Authorization` header is stripped before proxying to the gateway.
-- The gateway itself still has no user accounts; Basic Auth is an ingress
-  control. The Settings workspace shows the gateway's own
-  `authenticationEnabled: false`; this is accurate for the gateway process but
-  does not show the ingress Basic Auth layer. Do not remove the ingress.
-- Credentials are provided only through Coolify environment variables and hashed
-  at container start on tmpfs. Nothing is stored in Git or the image.
+- Credentials (Basic Auth password and GitHub OAuth client secret) are provided
+  only through Coolify environment variables, marked as secrets, and never
+  stored in Git or the image. OAuth access tokens stay in gateway memory and
+  are never sent to the browser or logs.
+- The gateway's Settings payload reports `authenticationEnabled: true` in
+  OAuth modes (false remains the Basic-mode value). Do not remove the ingress
+  auth layer.
 
 ### Inference and providers
 
@@ -135,9 +160,11 @@ for deployment and requires founder approval as part of this review.
    file declares Coolify's `SERVICE_FQDN_APP_8080` magic variable so Coolify
    wires its Traefik proxy to that port. Keep Coolify's HTTPS/Let's Encrypt
    enabled and force HTTPS redirects.
-3. **Environment variables:** set the three required variables below in
-   Coolify and mark the password as a secret. Do not add build-time variables
-   or credentials to the repository.
+3. **Environment variables:** set the required variables below in Coolify and
+   mark the password/secret as secrets (default mode `basic` needs
+   `RAI_PUBLIC_ORIGIN`, `RAI_BASIC_AUTH_USER`, `RAI_BASIC_AUTH_PASSWORD`; GitHub
+   OAuth variables are opt-in only — see [AUTHENTICATION.md](AUTHENTICATION.md)).
+   Do not add build-time variables or credentials to the repository.
 4. **Health check:** the compose health check is
    `/app/deploy/healthcheck.sh`. If Coolify asks for an HTTP health path, use
    `/healthz` on port `8080`.
@@ -166,8 +193,14 @@ Coolify or prefer the Compose resource so the declared limits apply.
 | Variable | Required | Value / notes |
 | --- | --- | --- |
 | `RAI_PUBLIC_ORIGIN` | **Yes** | Exact canonical public HTTPS origin, e.g. `https://rai.example.com` (no path/query/credentials). Must match the Coolify domain. Drives the browser runtime config and gateway Origin allowlist. |
-| `RAI_BASIC_AUTH_USER` | **Yes** | 1–64 chars from `[A-Za-z0-9._-]`. |
-| `RAI_BASIC_AUTH_PASSWORD` | **Yes** | At least 16 characters; use a random secret, e.g. `openssl rand -base64 24`. Mark as secret in Coolify. |
+| `RAI_BASIC_AUTH_USER` | **Yes** for `basic` (default) and `github-basic` | 1–64 chars from `[A-Za-z0-9._-]`. Not required for OAuth-only `github` mode. |
+| `RAI_BASIC_AUTH_PASSWORD` | **Yes** for `basic` (default) and `github-basic` | At least 16 characters; use a random secret, e.g. `openssl rand -base64 24`. Mark as secret in Coolify. |
+| `RAI_AUTH_MODE` | No (compose default `basic`) | `basic` (fallback), `github`, or `github-basic`. Keep `basic` until GitHub OAuth is verified and explicitly approved (see [AUTHENTICATION.md](AUTHENTICATION.md)). |
+| `RAI_AUTH_GITHUB_CLIENT_ID` | `github` / `github-basic` only | GitHub OAuth App Client ID. |
+| `RAI_AUTH_GITHUB_CLIENT_SECRET` | `github` / `github-basic` only | GitHub OAuth App Client secret; mark as secret in Coolify. |
+| `RAI_AUTH_GITHUB_ORG` | No (default `Romanian-AI-Initiative`) | Verified organisation login; membership is checked through GitHub's authenticated API. |
+| `RAI_AUTH_SESSION_TTL_SECONDS` | No (default `28800`) | Session lifetime, 300–86400 s. |
+| `RAI_AUTH_MEMBERSHIP_TTL_SECONDS` | No (default `300`) | Membership revalidation interval, 30–3600 s. |
 | `RAI_GATEWAY_ENABLE_INFERENCE` | Set by compose (`false`) | Do not override until explicitly approved. |
 | `RAI_GATEWAY_OLLAMA_URL`, `RAI_GATEWAY_LMSTUDIO_URL` | Set by compose (`off`) | Do not configure providers until explicitly approved. |
 | `RAI_GATEWAY_RECORD_RUNS`, `RAI_GATEWAY_RECORD_PROMPTS` | Set by compose (`false`) | Leave off (no persistent volume). |
@@ -177,7 +210,9 @@ Coolify or prefer the Compose resource so the declared limits apply.
 `deploy/env.example` contains placeholders only.
 
 The container refuses to start when `RAI_PUBLIC_ORIGIN` is missing or malformed,
-when Basic Auth credentials are missing/weak/malformed, or when inference is
+when Basic Auth credentials are missing/weak/malformed in `basic` or
+`github-basic` modes, when GitHub OAuth credentials are missing in `github` or
+`github-basic` modes, when `RAI_AUTH_MODE` is invalid, or when inference is
 requested without the second approval gate.
 
 ## Local verification
@@ -227,6 +262,10 @@ At runtime inside the container only two sockets listen: `127.0.0.1:8787`
 
 - **Rotate Basic Auth:** update `RAI_BASIC_AUTH_PASSWORD` in Coolify and deploy
   (the hash is generated at container start; nothing is persisted).
+- **Authentication mode / rollback:** keep `RAI_AUTH_MODE=basic` (default) as
+  the fallback. To roll back from an OAuth trial, set `RAI_AUTH_MODE=basic`, keep
+  the Basic Auth variables set and redeploy; or redeploy the previous verified
+  commit. See [AUTHENTICATION.md](AUTHENTICATION.md).
 - **Change domain:** update the domain in Coolify and `RAI_PUBLIC_ORIGIN`
   together, then redeploy; otherwise the old origin is rejected.
 - **Logs:** gateway and nginx log to stdout/stderr; view them in Coolify.
@@ -289,9 +328,15 @@ and keep the existing web deployment in its inference-disabled state.
 
 ## Security risks and residual limitations
 
-1. **Shared Basic Auth credential** — one credential for all users; no per-user
-   accounts, audit trail or MFA. Use a strong random password, restrict who has
-   it, rotate via redeploy, and protect Coolify admin access.
+1. **Shared Basic Auth credential (default fallback)** — one credential for all
+   users; no per-user accounts, audit trail or MFA. Use a strong random
+   password, restrict who has it, rotate via redeploy, and protect Coolify
+   admin access. GitHub OAuth mode (opt-in, not yet approved/deployed) replaces
+   this with per-user GitHub sessions restricted to verified organisation
+   members, with secure cookies, CSRF tokens, session expiry and periodic
+   membership revalidation; its residual risks (in-memory sessions, GitHub
+   availability fail-closed, revalidation delay, no rate limiting) are
+   documented in [AUTHENTICATION.md](AUTHENTICATION.md).
 2. **No application-level rate limiting** — authenticated users can poll API
    endpoints; resource limits (0.5 CPU, 256 MB, 128 PIDs) bound the impact.
    Consider Coolify/Traefik rate limiting in a future review.
@@ -313,10 +358,15 @@ and keep the existing web deployment in its inference-disabled state.
 
 ## Recommendation
 
-- **GO (conditional)** for deploying this inference-disabled, Basic-Auth
-  protected, HTTPS-only demonstration resource in Coolify after the founder
-  reviews and approves the opt-in deployment-origin change and the required
-  environment settings above.
+- **GO (conditional)** for deploying this inference-disabled,
+  Basic-Auth-protected, HTTPS-only demonstration resource in Coolify after the
+  founder reviews and approves the opt-in deployment-origin change and the
+  required environment settings above.
+- **NO-GO (pending approval)** for enabling GitHub OAuth in Coolify. The
+  implementation, tests and rollback procedure are ready for review in
+  [AUTHENTICATION.md](AUTHENTICATION.md); it requires a founder-created GitHub
+  OAuth App, an approved callback URL and independent verification in
+  `github-basic` mode before switching to `github` mode.
 - **NO-GO** for enabling inference, adding a model/provider container, or
   exposing the service as a public multi-user API until provider integration,
   access control and capacity are separately approved and reviewed.

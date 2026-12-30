@@ -34,9 +34,11 @@ COPY --from=build --chown=rai:rai /app/package.json /app/package-lock.json ./
 COPY --from=build --chown=rai:rai /app/server ./server
 COPY --from=build --chown=rai:rai /app/benchmarks ./benchmarks
 COPY --from=build --chown=rai:rai /app/src/lib ./src/lib
+COPY --from=build --chown=rai:rai /app/vite.headers.ts ./vite.headers.ts
 COPY --from=build --chown=rai:rai /app/dist /usr/share/nginx/html
 
 COPY --chown=rai:rai deploy/nginx.conf /etc/nginx/nginx.conf
+COPY --chown=rai:rai deploy/nginx-auth /app/deploy/nginx-auth
 COPY --chown=rai:rai deploy/security-headers.conf /etc/nginx/snippets/rai-security-headers.conf
 COPY --chown=rai:rai deploy/docker-entrypoint.sh /app/deploy/docker-entrypoint.sh
 COPY --chown=rai:rai deploy/healthcheck.sh /app/deploy/healthcheck.sh

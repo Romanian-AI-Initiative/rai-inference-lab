@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { performance } from 'node:perf_hooks'
 import { createAdapters } from './adapters/registry.ts'
+import { createGitHubAuthClient, type GitHubAuthClient } from './auth/github.ts'
+import { AuthService } from './auth/service.ts'
 import { normaliseModelMetadata } from './adapters/shared.ts'
 import type { AdapterModelCapabilities, AdapterModelInfo, AdapterModelMetadata, AdapterStreamEvent, InferenceAdapter } from './adapters/types.ts'
 import { GATEWAY_VERSION, type GatewayConfig } from './config.ts'
@@ -47,6 +49,10 @@ export interface GatewayDependencies {
     format: ReportFormat,
     generatedAt?: string,
   ) => ReportArtifact
+ /** Test seam: injects the GitHub OAuth client used in github/github-basic modes. */
+  githubAuthClient?: GitHubAuthClient
+ /** Test seam: wall-clock for OAuth state/session expiry (defaults to Date.now). */
+  authNow?: () => number
 }
 
 interface ProviderHealth {
@@ -131,6 +137,14 @@ export function createGateway(config: GatewayConfig, deps: GatewayDependencies =
     })
   const logger = deps.logger ?? ((line: string) => console.log(line))
   const now = deps.now ?? (() => performance.now())
+  const authService =
+    config.auth !== null
+      ? new AuthService(config.auth, {
+          githubClient: deps.githubAuthClient ?? createGitHubAuthClient(),
+          now: deps.authNow,
+          logger,
+        })
+      : null
   const gpuMemorySamplerFactory =
     deps.gpuMemorySamplerFactory ??
     (() => (config.gpuMemorySamplerEnabled ? createWindowsGpuMemorySampler() : null))
@@ -859,6 +873,26 @@ export function createGateway(config: GatewayConfig, deps: GatewayDependencies =
         res.writeHead(204, headers)
         res.end()
         return
+      }
+
+      if (pathname === '/api/internal/health') {
+        if (req.method !== 'GET') {
+          throw new GatewayError('method_not_allowed', 'Use GET for /api/internal/health.')
+        }
+        sendJson(res, 200, { ok: true, service: 'rai-inference-gateway' }, cors)
+        return
+      }
+
+      if (authService !== null) {
+        if (pathname.startsWith('/api/auth/')) {
+          const handled = await authService.handleRequest(req, res, pathname, cors)
+          if (!handled) throw new GatewayError('not_found', 'Route not found.')
+          return
+        }
+ // Every remaining API route requires a verified GitHub OAuth session in
+ // github / github-basic modes. The check lives in the gateway itself, so it
+ // cannot be bypassed by calling the loopback API directly.
+        await authService.authenticateRequest(req, res)
       }
 
       if (pathname === '/api/health') {

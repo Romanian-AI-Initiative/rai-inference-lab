@@ -1,3 +1,4 @@
+import { getCsrfHeaders } from './authClient.ts'
 import { knownGatewayError } from './gatewayErrors.ts'
 import { directFetch } from './directTransport.ts'
 import {
@@ -283,7 +284,7 @@ export async function streamInferenceRun(
   try {
     const response = await directFetch(target.target, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream', ...getCsrfHeaders() },
       body: JSON.stringify(payload),
       signal: AbortSignal.any([signal, deadline]),
       cache: 'no-store',

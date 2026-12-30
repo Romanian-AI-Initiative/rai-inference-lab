@@ -1,4 +1,5 @@
 import { useLanguage } from '../i18n/useLanguage'
+import { useAuthSession } from '../lib/useAuthSession'
 import type { WorkspaceMode } from '../lib/workspace'
 import { CpuIcon } from './icons'
 import styles from './TopHeader.module.css'
@@ -11,6 +12,9 @@ interface TopHeaderProps {
 
 export function TopHeader({ mode, gatewayOnline, modelCount }: TopHeaderProps) {
   const { language, setLanguage, t } = useLanguage()
+  const auth = useAuthSession()
+  const authLogin =
+    auth.session?.authRequired === true && auth.session.authenticated ? auth.session.login : null
   const modelLabel = gatewayOnline
     ? t.common.discovered(modelCount)
     : t.common.noModel
@@ -52,6 +56,21 @@ export function TopHeader({ mode, gatewayOnline, modelCount }: TopHeaderProps) {
           <span className={gatewayOnline ? styles.onlineDot : styles.offlineDot} aria-hidden="true" />
           {statusLabel}
         </span>
+        {authLogin !== null ? (
+          <>
+            <span className={styles.chip} title={t.auth.signedInAs(authLogin)}>
+              {t.auth.signedInAs(authLogin)}
+            </span>
+            <button
+              type="button"
+              className={`${styles.chip} ${styles.signOut}`}
+              onClick={() => void auth.logout()}
+              disabled={auth.loggingOut}
+            >
+              {auth.loggingOut ? t.auth.signingOut : t.auth.signOut}
+            </button>
+          </>
+        ) : null}
         <div className={`${styles.chip} ${styles.language}`} role="group" aria-label={t.common.language}>
           {(['ro', 'en'] as const).map((code) => {
             const name = code === 'ro' ? 'Română' : 'English'

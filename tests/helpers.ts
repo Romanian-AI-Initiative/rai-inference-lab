@@ -72,6 +72,9 @@ export function makeConfig(
     providers,
     lmstudioReasoningOffModels: [],
     runDataDir: null,
+    publicOrigin: null,
+    authMode: 'basic',
+    auth: null,
     ...overrides,
   }
 }

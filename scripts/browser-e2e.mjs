@@ -382,6 +382,10 @@ const state = {
   planRequests: [],
   reportRequests: [],
   reportError: false,
+  auth: { enabled: false, authenticated: false, login: 'octocat', csrfToken: 'e2e-csrf-token' },
+  logoutCalls: 0,
+  lastLogoutCsrf: null,
+  lastLogoutOrigin: null,
 }
 
 const MIME = {
@@ -559,6 +563,42 @@ function comparisonPayload(ids) {
 }
 
 async function handleApi(req, res, pathname, body) {
+  if (pathname === '/api/auth/session') {
+    if (!state.auth.enabled) {
+      sendJson(res, 404, { error: { code: 'not_found', message: 'Route not found.', retryable: false } })
+      return
+    }
+    sendJson(
+      res,
+      200,
+      state.auth.authenticated
+        ? {
+            authRequired: true,
+            authenticated: true,
+            login: state.auth.login,
+            expiresAt: '2026-12-30T23:00:00.000Z',
+            csrfToken: state.auth.csrfToken,
+          }
+        : { authRequired: true, authenticated: false },
+    )
+    return
+  }
+  if (pathname === '/api/auth/logout') {
+    state.logoutCalls += 1
+    state.lastLogoutCsrf = typeof req.headers['x-rai-csrf'] === 'string' ? req.headers['x-rai-csrf'] : null
+    state.lastLogoutOrigin = typeof req.headers.origin === 'string' ? req.headers.origin : null
+    if (!state.auth.enabled) {
+      sendJson(res, 404, { error: { code: 'not_found', message: 'Route not found.', retryable: false } })
+      return
+    }
+    if (state.auth.authenticated && state.lastLogoutCsrf === state.auth.csrfToken) {
+      state.auth.authenticated = false
+      sendJson(res, 200, { loggedOut: true })
+      return
+    }
+    sendJson(res, 403, { error: { code: 'csrf_invalid', message: 'CSRF token is missing or invalid.', retryable: false } })
+    return
+  }
   if (pathname === '/api/health') {
     sendJson(res, 200, {
       ok: true,
@@ -1172,6 +1212,10 @@ async function main() {
       state.planRequests = []
       state.reportRequests = []
       state.reportError = false
+      state.auth = { enabled: false, authenticated: false, login: 'octocat', csrfToken: 'e2e-csrf-token' }
+      state.logoutCalls = 0
+      state.lastLogoutCsrf = null
+      state.lastLogoutOrigin = null
     }
 
     const chooseLanguage = async (code) => {
@@ -1912,6 +1956,31 @@ async function main() {
         })
         await page.cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false })
       }
+      assert.deepEqual(await page.cssViolations(), [])
+    })
+
+    await runTest('auth: GitHub session shows sign-out and logout sends the CSRF header', async () => {
+      resetScenario()
+      state.auth.enabled = true
+      state.auth.authenticated = true
+      await page.navigate('/#/chat')
+      await page.waitFor("document.body.innerText.includes('octocat')")
+      await chooseLanguage('en')
+      await page.waitFor("document.body.innerText.includes('Signed in as octocat')")
+      assert.ok(
+        await page.evaluate(
+          "Array.from(document.querySelectorAll('button')).some((button) => button.textContent.trim() === 'Sign out')",
+        ),
+      )
+      await page.clickButtonContaining('Sign out')
+      await page.waitFor(
+        "document.readyState === 'complete' && document.querySelector('#root')?.children.length > 0 && !document.body.innerText.includes('octocat') && !Array.from(document.querySelectorAll('button')).some((button) => button.textContent.trim() === 'Sign out')",
+      )
+      assert.equal(state.logoutCalls, 1)
+      assert.equal(state.lastLogoutCsrf, 'e2e-csrf-token')
+      assert.equal(state.lastLogoutOrigin, baseUrl)
+      assert.equal(state.auth.authenticated, false)
+      assert.deepEqual(page.pageErrors, [])
       assert.deepEqual(await page.cssViolations(), [])
     })
 

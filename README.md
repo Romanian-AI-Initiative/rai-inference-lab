@@ -74,7 +74,7 @@ npm run preview        # http://localhost:4173 (proxies /api to 127.0.0.1:8787)
 
 ## Deployment (prepared, not deployed)
 
-An optional CPU-only Coolify container deployment is documented in [DEPLOYMENT.md](DEPLOYMENT.md): a single non-root container serves the production bundle through nginx with HTTP Basic Auth and forwards `/api` to the loopback-only gateway; HTTPS is terminated by Coolify, and inference and model providers stay disabled by default. Local development and preview are unchanged and remain loopback-only.
+An optional CPU-only Coolify container deployment is documented in [DEPLOYMENT.md](DEPLOYMENT.md): a single non-root container serves the production bundle through nginx with HTTP Basic Auth and forwards `/api` to the loopback-only gateway; HTTPS is terminated by Coolify, and inference and model providers stay disabled by default. Optional per-user GitHub OAuth authentication (restricted to verified `Romanian-AI-Initiative` organisation members) is documented in [AUTHENTICATION.md](AUTHENTICATION.md); Basic Auth remains the default fallback until OAuth is explicitly approved. Local development and preview are unchanged and remain loopback-only.
 
 ## Configuration
 
@@ -130,7 +130,7 @@ The default test suite uses mocked providers and a mocked gateway. It does not p
 ## Security and privacy
 
 - The gateway binds **127.0.0.1 only**, validates Host/Origin headers and provider URLs, refuses redirects on local requests, enforces JSON content-type and body limits, and defaults inference to **disabled**.
-- The gateway has **no user authentication** because the design assumes loopback-only use. Never expose the gateway, preview server or providers directly to a public network, proxy or tunnel. The only supported public shape is the optional container deployment in [DEPLOYMENT.md](DEPLOYMENT.md), which fronts the loopback gateway with an authenticated HTTPS ingress (nginx HTTP Basic Auth + Coolify TLS) and keeps inference disabled.
+- The gateway has **no user authentication of its own** because the local design assumes loopback-only use. Never expose the gateway, preview server or providers directly to a public network, proxy or tunnel. The only supported public shape is the optional container deployment in [DEPLOYMENT.md](DEPLOYMENT.md), which fronts the loopback gateway with an authenticated HTTPS ingress (nginx HTTP Basic Auth by default, optionally GitHub OAuth for verified organisation members per [AUTHENTICATION.md](AUTHENTICATION.md) — gateway-enforced sessions, CSRF and session expiry) and keeps inference disabled.
 - Provider processes (LM Studio, Ollama) are external and unauthenticated; the operator is responsible for binding them to loopback and firewall-scoping them. Their server logs may retain prompt content outside the gateway privacy boundary.
 - Run records and exports redact prompts, local paths and credential-like markers by default; reasoning text is never retained.
 - Please report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
@@ -146,6 +146,7 @@ The default test suite uses mocked providers and a mocked gateway. It does not p
 - Opt-in local run records, comparison warnings, sanitised JSON/CSV/HTML/PDF exports and read-only preflight.
 - Automated typecheck, lint, unit/integration tests, production build and browser E2E verification.
 - Optional inference-disabled Coolify container deployment recipe for review (see [DEPLOYMENT.md](DEPLOYMENT.md)).
+- Optional GitHub OAuth deployment authentication with organisation-membership verification, session/CSRF protection and Basic Auth fallback (see [AUTHENTICATION.md](AUTHENTICATION.md)).
 
 **Planned or not included**
 

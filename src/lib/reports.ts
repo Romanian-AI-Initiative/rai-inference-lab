@@ -1,3 +1,4 @@
+import { getCsrfHeaders } from './authClient.ts'
 import { knownGatewayError } from './gatewayErrors.ts'
 import { isReportFormat, type ReportFormat } from './uiPreferences.ts'
 import {
@@ -86,7 +87,7 @@ export async function exportRunsReport(
   if (!target.ok) throw new Error(`Blocked gateway request: ${target.reason}`)
   const response = await fetch(target.target, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: '*/*' },
+    headers: { 'Content-Type': 'application/json', Accept: '*/*', ...getCsrfHeaders() },
     body: JSON.stringify({ runIds: [...runIds], format }),
     cache: 'no-store',
     signal,

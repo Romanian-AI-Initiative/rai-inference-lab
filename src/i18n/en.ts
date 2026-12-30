@@ -1,6 +1,11 @@
 import { WORKSPACES } from '../lib/workspace.ts'
 
 export const en = {
+  auth: {
+    signOut: 'Sign out',
+    signingOut: 'Signing out…',
+    signedInAs: (login: string) => `Signed in as ${login}`,
+  },
   pages: {
     chat: WORKSPACES.chat.label,
     lab: WORKSPACES.lab.label,

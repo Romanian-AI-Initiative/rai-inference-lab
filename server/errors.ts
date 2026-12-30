@@ -4,6 +4,10 @@ export type GatewayErrorCode =
   | 'unsupported_media_type'
   | 'forbidden_host'
   | 'forbidden_origin'
+  | 'unauthenticated'
+  | 'membership_required'
+  | 'auth_unavailable'
+  | 'csrf_invalid'
   | 'method_not_allowed'
   | 'not_found'
   | 'inference_disabled'
@@ -27,6 +31,10 @@ const STATUS_BY_CODE: Record<GatewayErrorCode, number> = {
   unsupported_media_type: 415,
   forbidden_host: 403,
   forbidden_origin: 403,
+  unauthenticated: 401,
+  membership_required: 403,
+  auth_unavailable: 503,
+  csrf_invalid: 403,
   method_not_allowed: 405,
   not_found: 404,
   inference_disabled: 503,
@@ -46,6 +54,7 @@ const STATUS_BY_CODE: Record<GatewayErrorCode, number> = {
 }
 
 const RETRYABLE_BY_CODE: Partial<Record<GatewayErrorCode, boolean>> = {
+  auth_unavailable: true,
   overloaded: true,
   backend_unreachable: true,
   upstream_http_error: true,

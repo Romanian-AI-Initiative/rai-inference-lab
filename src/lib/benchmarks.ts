@@ -1,3 +1,4 @@
+import { getCsrfHeaders } from './authClient.ts'
 import { knownGatewayError } from './gatewayErrors.ts'
 import {
   isRedirectResponse,
@@ -366,7 +367,7 @@ export async function createBenchmarkPlan(
   }
   const response = await fetch(target.target, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...getCsrfHeaders() },
     body: JSON.stringify(body),
     cache: 'no-store',
     signal,

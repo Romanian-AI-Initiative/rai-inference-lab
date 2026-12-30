@@ -61,7 +61,7 @@ export function buildSettingsPayload(
       port: config.port,
       nodeVersion: options.nodeVersion ?? process.version,
       loopbackOnly: true,
-      authenticationEnabled: false,
+      authenticationEnabled: config.authMode !== 'basic',
       allowedOrigins: [...config.allowedOrigins],
     },
     inference: {

@@ -19,14 +19,30 @@ if (!result.ok) { console.error(result.reason); process.exit(1) }
 console.log(result.origin)
 ' "$RAI_PUBLIC_ORIGIN")" || fail "RAI_PUBLIC_ORIGIN must be a canonical https:// origin without path, query or credentials."
 
-# --- Basic Auth credentials (required; never baked into the image or Git) ---
-AUTH_USER="${RAI_BASIC_AUTH_USER:-}"
-AUTH_PASSWORD="${RAI_BASIC_AUTH_PASSWORD:-}"
-[[ "$AUTH_USER" =~ ^[A-Za-z0-9._-]{1,64}$ ]] || fail "RAI_BASIC_AUTH_USER must be 1-64 characters of [A-Za-z0-9._-]."
-[[ ${#AUTH_PASSWORD} -ge 16 ]] || fail "RAI_BASIC_AUTH_PASSWORD must be at least 16 characters."
-case "$AUTH_PASSWORD" in
-  *$'\n'*|*$'\r'*) fail "RAI_BASIC_AUTH_PASSWORD must not contain newline characters." ;;
+# --- Authentication mode (default: current Basic Auth deployment) ---
+AUTH_MODE="$(printf '%s' "${RAI_AUTH_MODE:-basic}" | tr '[:upper:]' '[:lower:]')"
+case "$AUTH_MODE" in
+  basic|github|github-basic) ;;
+  *) fail "RAI_AUTH_MODE must be one of: basic, github, github-basic." ;;
 esac
+export RAI_AUTH_MODE="$AUTH_MODE"
+
+# --- Basic Auth credentials (required for basic and github-basic modes) ---
+if [[ "$AUTH_MODE" == "basic" || "$AUTH_MODE" == "github-basic" ]]; then
+  AUTH_USER="${RAI_BASIC_AUTH_USER:-}"
+  AUTH_PASSWORD="${RAI_BASIC_AUTH_PASSWORD:-}"
+  [[ "$AUTH_USER" =~ ^[A-Za-z0-9._-]{1,64}$ ]] || fail "RAI_BASIC_AUTH_USER must be 1-64 characters of [A-Za-z0-9._-]."
+  [[ ${#AUTH_PASSWORD} -ge 16 ]] || fail "RAI_BASIC_AUTH_PASSWORD must be at least 16 characters."
+  case "$AUTH_PASSWORD" in
+    *$'\n'*|*$'\r'*) fail "RAI_BASIC_AUTH_PASSWORD must not contain newline characters." ;;
+  esac
+fi
+
+# --- GitHub OAuth credentials (required for github and github-basic modes) ---
+if [[ "$AUTH_MODE" == "github" || "$AUTH_MODE" == "github-basic" ]]; then
+  [[ -n "${RAI_AUTH_GITHUB_CLIENT_ID:-}" ]] || fail "RAI_AUTH_GITHUB_CLIENT_ID is required when RAI_AUTH_MODE=$AUTH_MODE."
+  [[ -n "${RAI_AUTH_GITHUB_CLIENT_SECRET:-}" ]] || fail "RAI_AUTH_GITHUB_CLIENT_SECRET is required when RAI_AUTH_MODE=$AUTH_MODE."
+fi
 
 # --- Inference remains double-gated: explicit deployment approval is required ---
 case "${RAI_GATEWAY_ENABLE_INFERENCE:-false}" in
@@ -48,11 +64,23 @@ export RAI_GATEWAY_RECORD_PROMPTS="${RAI_GATEWAY_RECORD_PROMPTS:-false}"
 
 # --- Ephemeral runtime files on tmpfs (root filesystem stays read-only) ---
 umask 077
-mkdir -p /tmp/rai-auth
+mkdir -p /tmp/rai-auth /tmp/rai-nginx
 
-AUTH_HASH="$(printf '%s' "$AUTH_PASSWORD" | openssl passwd -apr1 -stdin)" || fail "Could not hash the Basic Auth password."
-printf '%s:%s\n' "$AUTH_USER" "$AUTH_HASH" > /tmp/rai-auth/htpasswd
-chmod 600 /tmp/rai-auth/htpasswd
+if [[ "$AUTH_MODE" == "basic" || "$AUTH_MODE" == "github-basic" ]]; then
+  AUTH_HASH="$(printf '%s' "$AUTH_PASSWORD" | openssl passwd -apr1 -stdin)" || fail "Could not hash the Basic Auth password."
+  printf '%s:%s\n' "$AUTH_USER" "$AUTH_HASH" > /tmp/rai-auth/htpasswd
+  chmod 600 /tmp/rai-auth/htpasswd
+fi
+
+# Select nginx authentication snippets for the chosen mode.
+cp "/app/deploy/nginx-auth/${AUTH_MODE}-server.conf" /tmp/rai-nginx/auth-server.conf
+if [[ "$AUTH_MODE" == "basic" ]]; then
+  : > /tmp/rai-nginx/auth-static.conf
+  : > /tmp/rai-nginx/auth-named.conf
+else
+  cp /app/deploy/nginx-auth/github-static.conf /tmp/rai-nginx/auth-static.conf
+  cp /app/deploy/nginx-auth/github-named.conf /tmp/rai-nginx/auth-named.conf
+fi
 
 node --input-type=module -e '
 import { writeFileSync } from "node:fs"
@@ -76,11 +104,11 @@ shutdown() {
 }
 trap shutdown TERM INT
 
-log "starting gateway on 127.0.0.1:8787 (public origin: $PUBLIC_ORIGIN, inference: ${RAI_GATEWAY_ENABLE_INFERENCE})"
+log "starting gateway on 127.0.0.1:8787 (public origin: $PUBLIC_ORIGIN, auth mode: $AUTH_MODE, inference: ${RAI_GATEWAY_ENABLE_INFERENCE})"
 node /app/server/index.ts &
 GATEWAY_PID=$!
 
-log "starting nginx ingress on 0.0.0.0:8080 (Basic Auth required)"
+log "starting nginx ingress on 0.0.0.0:8080 (auth mode: $AUTH_MODE)"
 nginx -e /dev/stderr -c /etc/nginx/nginx.conf -g 'daemon off;' &
 NGINX_PID=$!
 

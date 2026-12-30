@@ -17,6 +17,10 @@ const messages: Record<string, string> = {
   timeout: 'The run exceeded the total time limit.',
   cancelled: 'The run was cancelled.',
   internal_error: 'The gateway encountered an internal error.',
+  unauthenticated: 'Sign in is required.',
+  membership_required: 'Your GitHub account is not authorised for this application.',
+  auth_unavailable: 'Authentication verification is temporarily unavailable.',
+  csrf_invalid: 'The request could not be verified. Reload and try again.',
 }
 
 export function knownGatewayError(code: unknown) {

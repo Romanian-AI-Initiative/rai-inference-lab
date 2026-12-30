@@ -2,6 +2,11 @@ import type { en } from './en.ts'
 import { countRo } from './format.ts'
 
 export const ro: typeof en = {
+  auth: {
+    signOut: 'Deconectare',
+    signingOut: 'Se deconectează…',
+    signedInAs: (login: string) => `Conectat ca ${login}`,
+  },
   pages: {
     chat: 'Conversație IA',
     lab: 'Laborator avansat',

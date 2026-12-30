@@ -27,8 +27,18 @@ services:
       # Coolify magic variable: routes HTTPS traffic to app:8080.
       - SERVICE_FQDN_APP_8080
       - RAI_PUBLIC_ORIGIN=${RAI_PUBLIC_ORIGIN:?RAI_PUBLIC_ORIGIN must be the public https origin}
-      - RAI_BASIC_AUTH_USER=${RAI_BASIC_AUTH_USER:?RAI_BASIC_AUTH_USER is required}
-      - RAI_BASIC_AUTH_PASSWORD=${RAI_BASIC_AUTH_PASSWORD:?RAI_BASIC_AUTH_PASSWORD is required}
+      # Authentication mode: basic (default fallback) | github | github-basic.
+      # Basic credentials are required by the entrypoint for basic and
+      # github-basic; GitHub OAuth credentials are required for github and
+      # github-basic. All values are runtime secrets in Coolify, never in Git.
+      - RAI_AUTH_MODE=${RAI_AUTH_MODE:-basic}
+      - RAI_BASIC_AUTH_USER=${RAI_BASIC_AUTH_USER:-}
+      - RAI_BASIC_AUTH_PASSWORD=${RAI_BASIC_AUTH_PASSWORD:-}
+      - RAI_AUTH_GITHUB_CLIENT_ID=${RAI_AUTH_GITHUB_CLIENT_ID:-}
+      - RAI_AUTH_GITHUB_CLIENT_SECRET=${RAI_AUTH_GITHUB_CLIENT_SECRET:-}
+      - RAI_AUTH_GITHUB_ORG=${RAI_AUTH_GITHUB_ORG:-Romanian-AI-Initiative}
+      - RAI_AUTH_SESSION_TTL_SECONDS=${RAI_AUTH_SESSION_TTL_SECONDS:-28800}
+      - RAI_AUTH_MEMBERSHIP_TTL_SECONDS=${RAI_AUTH_MEMBERSHIP_TTL_SECONDS:-300}
       - RAI_GATEWAY_ENABLE_INFERENCE=false
       - RAI_GATEWAY_OLLAMA_URL=off
       - RAI_GATEWAY_LMSTUDIO_URL=off

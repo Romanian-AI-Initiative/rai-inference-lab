@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { getCsrfHeaders } from './authClient.ts'
 import {
   isRedirectResponse,
   LOCAL_FETCH_REDIRECT,
@@ -110,7 +111,7 @@ export function useRunHistory(enabled: boolean, gatewayOnline: boolean): RunHist
       if (!target.ok) return false
       const response = await fetch(target.target, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...getCsrfHeaders() },
         body: JSON.stringify({ confirm: true }),
         cache: 'no-store',
         redirect: LOCAL_FETCH_REDIRECT,

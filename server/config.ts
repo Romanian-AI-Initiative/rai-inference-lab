@@ -11,6 +11,23 @@ export interface ProviderConfig {
   baseUrl: string
 }
 
+export type AuthMode = 'basic' | 'github' | 'github-basic'
+
+/**
+ * GitHub OAuth configuration. Present only when RAI_AUTH_MODE is github or
+ * github-basic. The client secret and access tokens are never logged or sent
+ * to the browser.
+ */
+export interface AuthConfig {
+  mode: 'github' | 'github-basic'
+  githubClientId: string
+  githubClientSecret: string
+  githubOrg: string
+  publicOrigin: string
+  sessionTtlSeconds: number
+  membershipTtlSeconds: number
+}
+
 export interface GatewayConfig {
   port: number
   inferenceEnabled: boolean
@@ -40,6 +57,12 @@ export interface GatewayConfig {
   runDataDir: string | null
  /** Never store prompt text by default; opt-in prompt inclusion for local records. */
   includePromptsInRecords: boolean
+ /** Explicit public https deployment origin (null in local mode). */
+  publicOrigin: string | null
+ /** Authentication mode selected for the deployment ingress/gateway. */
+  authMode: AuthMode
+ /** GitHub OAuth settings; null unless authMode is github or github-basic. */
+  auth: AuthConfig | null
 }
 
 export const DEFAULT_LIMITS = {
@@ -63,6 +86,9 @@ export const DEFAULT_DEFAULT_MAX_TOKENS = 1024
 
 export const DEFAULT_OLLAMA_URL = 'http://127.0.0.1:11434'
 export const DEFAULT_LMSTUDIO_URL = 'http://127.0.0.1:1234/v1'
+export const DEFAULT_GITHUB_ORG = 'Romanian-AI-Initiative'
+export const DEFAULT_AUTH_SESSION_TTL_SECONDS = 28800
+export const DEFAULT_AUTH_MEMBERSHIP_TTL_SECONDS = 300
 
 export function defaultAllowedOrigins(port: number): string[] {
   const ports = new Set<number>([5173, 4173, port])
@@ -160,6 +186,60 @@ function parsePublicOrigin(raw: string | undefined): string | null {
     )
   }
   return result.origin
+}
+
+function parseAuthMode(raw: string | undefined): AuthMode {
+  if (raw === undefined || raw.trim() === '') return 'basic'
+  const value = raw.trim().toLowerCase()
+  if (value === 'basic' || value === 'github' || value === 'github-basic') return value
+  throw new Error('RAI_AUTH_MODE must be one of: basic, github, github-basic.')
+}
+
+function parseAuthConfig(
+  env: Record<string, string | undefined>,
+  publicOrigin: string | null,
+  authMode: AuthMode,
+): AuthConfig | null {
+  if (authMode === 'basic') return null
+  if (publicOrigin === null) {
+    throw new Error('RAI_GATEWAY_PUBLIC_ORIGIN is required when RAI_AUTH_MODE is github or github-basic.')
+  }
+  const clientId = env.RAI_AUTH_GITHUB_CLIENT_ID?.trim() ?? ''
+  if (!/^[A-Za-z0-9._-]{1,128}$/.test(clientId)) {
+    throw new Error('RAI_AUTH_GITHUB_CLIENT_ID must be a non-empty GitHub OAuth App client id.')
+  }
+  const clientSecret = env.RAI_AUTH_GITHUB_CLIENT_SECRET ?? ''
+  if (!/^[\x21-\x7e]{16,256}$/.test(clientSecret)) {
+    throw new Error('RAI_AUTH_GITHUB_CLIENT_SECRET must be 16-256 visible ASCII characters without whitespace.')
+  }
+  const orgRaw = env.RAI_AUTH_GITHUB_ORG
+  const githubOrg = orgRaw === undefined || orgRaw.trim() === '' ? DEFAULT_GITHUB_ORG : orgRaw.trim()
+  if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/.test(githubOrg)) {
+    throw new Error('RAI_AUTH_GITHUB_ORG must be a valid GitHub organisation login (letters, digits and hyphens).')
+  }
+  const sessionTtlSeconds = parseBoundedInteger(
+    env.RAI_AUTH_SESSION_TTL_SECONDS,
+    DEFAULT_AUTH_SESSION_TTL_SECONDS,
+    300,
+    86400,
+    'RAI_AUTH_SESSION_TTL_SECONDS',
+  )
+  const membershipTtlSeconds = parseBoundedInteger(
+    env.RAI_AUTH_MEMBERSHIP_TTL_SECONDS,
+    DEFAULT_AUTH_MEMBERSHIP_TTL_SECONDS,
+    30,
+    3600,
+    'RAI_AUTH_MEMBERSHIP_TTL_SECONDS',
+  )
+  return {
+    mode: authMode,
+    githubClientId: clientId,
+    githubClientSecret: clientSecret,
+    githubOrg,
+    publicOrigin,
+    sessionTtlSeconds,
+    membershipTtlSeconds,
+  }
 }
 
 function parseAllowedOrigins(
@@ -292,6 +372,8 @@ export function loadConfigFromEnv(env: Record<string, string | undefined> = proc
     'RAI_GATEWAY_TOTAL_TIMEOUT_MS',
   )
   const publicOrigin = parsePublicOrigin(env.RAI_GATEWAY_PUBLIC_ORIGIN)
+  const authMode = parseAuthMode(env.RAI_AUTH_MODE)
+  const auth = parseAuthConfig(env, publicOrigin, authMode)
   return {
     port,
     inferenceEnabled: parseBoolean(
@@ -333,5 +415,8 @@ export function loadConfigFromEnv(env: Record<string, string | undefined> = proc
     ),
     allowedOrigins: parseAllowedOrigins(env.RAI_GATEWAY_ALLOWED_ORIGINS, port, publicOrigin),
     providers,
+    publicOrigin,
+    authMode,
+    auth,
   }
 }
