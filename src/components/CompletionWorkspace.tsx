@@ -48,6 +48,7 @@ interface CompletionWorkspaceProps {
   onPromptChange: (value: string) => void
   onClearPrompt: () => void
   gatewayOnline: boolean
+  gatewayReachable: boolean
   inferenceEnabled: boolean
   executionAllowed: boolean
   models: GatewayModel[]
@@ -74,6 +75,7 @@ export function CompletionWorkspace({
   onPromptChange,
   onClearPrompt,
   gatewayOnline,
+  gatewayReachable,
   inferenceEnabled,
   executionAllowed,
   models,
@@ -102,43 +104,51 @@ export function CompletionWorkspace({
     language,
   )
 
-  const pageBadge = !gatewayOnline
+  const failure = !gatewayReachable || (inferenceEnabled && !gatewayOnline)
+  const pageBadge = !gatewayReachable
     ? { tone: 'locked' as const, label: t.textCompletion.offline }
-    : inferenceEnabled
-      ? { tone: 'local' as const, label: t.textCompletion.enabled }
-      : { tone: 'locked' as const, label: t.textCompletion.approval }
+    : !inferenceEnabled
+      ? { tone: 'neutral' as const, label: t.textCompletion.approval }
+      : !gatewayOnline
+        ? { tone: 'locked' as const, label: t.textCompletion.offline }
+        : { tone: 'local' as const, label: t.textCompletion.enabled }
 
-  const subtitle = !gatewayOnline
+  const subtitle = !gatewayReachable
     ? t.textCompletion.introOffline
-    : inferenceEnabled
-      ? t.textCompletion.introReady
-      : t.textCompletion.introLocked
+    : !inferenceEnabled
+      ? t.textCompletion.introLocked
+      : !gatewayOnline
+        ? t.textCompletion.introOffline
+        : t.textCompletion.introReady
 
   const executionBadge = isStreaming
     ? { tone: 'local' as const, label: t.textCompletion.running }
     : executionAllowed
       ? { tone: 'local' as const, label: t.textCompletion.ready }
-      : { tone: 'locked' as const, label: t.textCompletion.unavailable }
+      : { tone: failure ? ('locked' as const) : ('neutral' as const), label: t.textCompletion.unavailable }
 
-  const runMeta = !gatewayOnline
+  const runMeta = !gatewayReachable
     ? t.textCompletion.offline
     : !inferenceEnabled
       ? selectedModelInfo !== undefined
         ? t.lab.selectedLocked(selectedModelInfo.label)
         : t.lab.locked
-      : !executionAllowed
-        ? t.lab.select
-        : selectedModelInfo !== undefined
-          ? t.lab.selected(selectedModelInfo.label)
-          : t.textCompletion.noCompatibleModel
+      : !gatewayOnline
+        ? t.textCompletion.offline
+        : !executionAllowed
+          ? t.lab.select
+          : selectedModelInfo !== undefined
+            ? t.lab.selected(selectedModelInfo.label)
+            : t.textCompletion.noCompatibleModel
+  const runMetaTone = executionAllowed ? 'ready' : failure ? 'warning' : 'info'
 
-  const warningText = !gatewayOnline
+  const warningText = !gatewayReachable
     ? t.textCompletion.warnOffline
     : !inferenceEnabled
       ? t.textCompletion.warnLocked
-      : !executionAllowed
-        ? t.textCompletion.warnIncompatible
-        : ''
+      : !gatewayOnline
+        ? t.textCompletion.warnOffline
+        : t.textCompletion.warnIncompatible
 
   const infoText = isStreaming
     ? t.textCompletion.outputStreamingHint
@@ -419,20 +429,33 @@ export function CompletionWorkspace({
                   {t.textCompletion.generate}
                 </button>
               )}
-              <span className={styles.runMeta}>
+              <span
+                className={`${styles.runMeta} ${
+                  runMetaTone === 'warning'
+                    ? styles.runMetaWarning
+                    : runMetaTone === 'ready'
+                      ? styles.runMetaReady
+                      : ''
+                }`}
+                data-tone={runMetaTone}
+              >
                 <CpuIcon size={14} />
                 {runMeta}
               </span>
             </div>
 
             {executionAllowed ? (
-              <p id="completion-execution-hint" className={styles.executionInfo}>
+              <p id="completion-execution-hint" className={styles.executionInfo} data-tone="ready">
                 <InfoIcon size={15} />
                 <span>{infoText}</span>
               </p>
             ) : (
-              <p id="completion-execution-hint" className={styles.executionHint}>
-                <LockIcon size={15} />
+              <p
+                id="completion-execution-hint"
+                className={failure ? styles.executionHint : styles.executionHintInfo}
+                data-tone={failure ? 'warning' : 'info'}
+              >
+                {failure ? <LockIcon size={15} /> : <InfoIcon size={15} />}
                 <span>{warningText}</span>
               </p>
             )}

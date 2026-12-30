@@ -18,7 +18,7 @@ export const en = {
   },
   common: {
     description:
-      'RAI Inference Lab — an independent interface for local AI chat, inference controls and evaluation, contributed to the Romanian AI Initiative.',
+      'RAI Inference Lab — an independent interface for AI chat, inference controls and evaluation, contributed to the Romanian AI Initiative.',
     skip: 'Skip to main content',
     language: 'Interface language',
     brand: 'Research workspace',
@@ -28,18 +28,23 @@ export const en = {
     concept: 'An independent contribution to the Romanian AI Initiative',
     disclaimer: 'not an official release.',
     discovered: (n: number) => `${n} model${n === 1 ? '' : 's'} discovered`,
+    inferenceOn: 'Inference enabled',
+    inferenceOff: 'Inference disabled',
+    inferenceUnavailable: 'Inference unavailable',
+    providerConnected: 'Provider connected',
+    providerDisconnected: 'Provider disconnected',
+    providerUnknown: 'Provider unknown',
     noModel: 'No model connected',
     connected: 'Gateway online',
     disconnected: 'Offline',
-    onlineHint:
-      'Models reported by the local gateway. Sending stays disabled until live inference is approved.',
-    offlineHint: 'No inference backend is attached, so no model is available.',
-    onlineStatus: 'Connection status: local gateway online',
-    offlineStatus: 'Connection status: offline',
+    onlineHint: 'Models reported by the gateway.',
+    offlineHint: 'The gateway is not responding, so no model is available.',
+    onlineStatus: 'Connection status: gateway online',
+    offlineStatus: 'Connection status: gateway offline',
     thinking: 'Thinking…',
     waiting: 'Waiting for the first token…',
     retryHint: ' You can try again.',
-    noModels: 'No connected models',
+    noModels: 'No models detected',
     stop: 'Stop',
     unavailable: 'Unavailable',
     parameters: 'Parameters',
@@ -68,15 +73,15 @@ export const en = {
     loadError: 'Could not load recorded runs:',
     recordingHint: 'Run recording is disabled. Start the gateway with',
     characters: (n: number) => `${n} chars`,
-    gatewayAt: 'The local gateway at',
+    gatewayAt: 'The gateway at',
   },
   chat: {
     starters: [
-      "Outline a checklist for evaluating a local model's answer quality.",
+      "Outline a checklist for evaluating a model's answer quality.",
       'Explain temperature, top-p and max tokens in plain language.',
       'Draft a review plan for comparing inference telemetry across runs.',
     ],
-    found: (n: number) => `${n} model${n === 1 ? '' : 's'} discovered via the local gateway.`,
+    found: (n: number) => `${n} model${n === 1 ? '' : 's'} discovered via the gateway.`,
     selectEligible: 'Select an eligible model to run inference.',
     awaitingApproval: 'Sending stays disabled until live inference is approved.',
     noneFound: 'Gateway online — no models were discovered.',
@@ -84,36 +89,40 @@ export const en = {
     sendOffline: 'Sending is disabled — no inference backend is connected.',
     sendLocked: 'Sending is disabled — live inference is awaiting explicit operator approval.',
     sendIneligible: 'Sending is disabled — select an eligible model to continue.',
-    sendReady: 'Live inference enabled — responses stream from the selected local model.',
+    sendReady: 'Live inference enabled — responses stream from the selected model.',
     introOffline:
-      'A focused conversation space for connected models. This build is a local UI foundation — no inference backend is attached yet.',
+      'A focused conversation space for connected models. This preview does not have an inference backend attached yet.',
     introReady:
-      'A focused conversation space for connected local models. Responses stream from the selected model via the local gateway.',
+      'A focused conversation space for connected models. Responses stream from the selected model via the gateway.',
     introLocked:
-      'A focused conversation space for discovered local models. Live inference is locked pending operator approval.',
+      'A focused conversation space for discovered models. Live inference is locked pending operator approval.',
+    introSelect:
+      'Inference is enabled. Select an eligible model to start a conversation.',
     emptyOffline:
       'Nothing is generated here. Messages stay in this tab and no responses are simulated — connect an inference backend to start a real chat.',
     emptyReady:
-      'No conversation yet. Messages are sent only to the local gateway and streamed into this tab; nothing is persisted.',
+      'No conversation yet. Messages are sent only to the gateway and streamed into this tab; nothing is persisted.',
     emptyLocked:
       'No conversation yet. Live inference is awaiting explicit operator approval — discovered models are ready for selection, but nothing is sent.',
+    emptySelect:
+      'Inference is enabled, but no eligible model is selected. Choose a model to start a conversation.',
     live: 'Live inference enabled',
     locked: 'Responses locked pending approval',
     offline: 'Responses require a backend',
-    placeholder: 'Write a message… Responses stream from the selected local model.',
+    placeholder: 'Write a message… Responses stream from the selected model.',
     draftPlaceholder: 'Write a message… Your draft stays local and nothing is sent.',
-    local: 'Local gateway only · in-memory transcript',
-    draftOnly: 'Local draft only — nothing leaves this device',
+    local: 'Gateway only · in-memory transcript',
+    draftOnly: 'Draft in this browser only — nothing leaves this device',
     thinking: 'Assistant is thinking.',
     responding: 'Assistant is streaming a response.',
     complete: 'Response complete.',
     noAnswer: 'No final answer was produced.',
     stoppedEmpty: 'Response stopped without a final answer.',
     stopped: 'Response stopped.',
-    preview: 'Local interface preview',
+    preview: 'Preview version',
     emptyTitle: 'No conversation yet',
     facts: 'What works in this build',
-    controls: 'Local interface controls',
+    controls: 'Interface controls',
     privateDraft: 'Draft stays on this device',
     suggestions: 'Starter prompts — fills the composer, nothing is sent',
     conversation: 'Conversation',
@@ -139,7 +148,7 @@ export const en = {
     introOffline:
       'Tune inference parameters and prepare a run. Controls are live local UI state; execution and telemetry stay unavailable until an inference backend is connected.',
     introReady:
-      'Tune inference parameters and run the selected local model through the gateway. Telemetry appears only when measured or reported by the provider.',
+      'Tune inference parameters and run the selected model through the gateway. Telemetry appears only when measured or reported by the provider.',
     introLocked:
       'Tune inference parameters and prepare a run. Controls are live local UI state; execution and telemetry stay unavailable until live inference is approved.',
     unavailable: 'Unavailable',
@@ -155,14 +164,14 @@ export const en = {
       'Execution is disabled — live inference is awaiting explicit operator approval. No request will be made and no output will be generated.',
     warnIneligible:
       'Execution is disabled — select an eligible model in AI Chat, Advanced Lab or the Model Library first.',
-    outputStreaming: 'Streaming from the selected model through the local gateway — use Stop to cancel.',
+    outputStreaming: 'Streaming from the selected model through the gateway — use Stop to cancel.',
     outputReady:
-      'Execution runs on the selected model through the local gateway. Output and telemetry appear below after a run.',
+      'Execution runs on the selected model through the gateway. Output and telemetry appear below after a run.',
     noMetrics:
       'Telemetry placeholders only. No metrics are recorded, estimated or simulated until a run completes.',
     noMetricsOffline:
       'Telemetry placeholders only. No metrics are recorded, estimated or simulated while offline.',
-    placeholder: 'Compose a prompt to run on the selected local model…',
+    placeholder: 'Compose a prompt to run on the selected model…',
     placeholderLocked: 'Compose a prompt to run once a backend is connected…',
     thinking: 'Inference is thinking.',
     streaming: 'Inference is streaming output.',
@@ -213,7 +222,7 @@ export const en = {
     introOffline:
       'A dedicated space for base-model text completion. No compatible completion backend is connected, so generation stays disabled and nothing is simulated.',
     introReady:
-      'Continue a text prefix with a compatible local model. The prompt is sent as raw text without chat templates or system instructions, and only measured telemetry is shown.',
+      'Continue a text prefix with a compatible model. The prompt is sent as raw text without chat templates or system instructions, and only measured telemetry is shown.',
     introLocked:
       'A dedicated space for base-model text completion. Generation stays disabled until inference is explicitly approved.',
     unavailable: 'Unavailable',
@@ -227,7 +236,7 @@ export const en = {
     catalogueBase: 'Base language model',
     catalogueTask: 'Text completion only — not a chatbot or instruction-tuned assistant',
     catalogueStatus: 'Catalogue only · not connected',
-    catalogueHint: (id: string) => `${id} is listed as a truthful catalogue entry only; it is not connected and cannot generate until an operator verifies a local backend.`,
+    catalogueHint: (id: string) => `${id} is listed as a truthful catalogue entry only; it is not connected and cannot generate until an operator verifies a backend.`,
     promptLabel: 'Starting text (prompt prefix)',
     promptHint:
       'Sent verbatim as raw text; no chat template, roles or system instruction are added. Trailing whitespace is preserved.',
@@ -254,9 +263,9 @@ export const en = {
     warnIncompatible:
       'Generation is disabled — select a model with text-completion capability first.',
     outputReadyHint:
-      'The continuation streams from the selected local model through the gateway. Prompt and continuation stay separate.',
+      'The continuation streams from the selected model through the gateway. Prompt and continuation stay separate.',
     outputStreamingHint:
-      'Streaming the continuation from the selected model through the local gateway — use Stop to cancel.',
+      'Streaming the continuation from the selected model through the gateway — use Stop to cancel.',
     waiting: 'Waiting for the first token…',
     streaming: 'Generating continuation…',
     complete: 'Generation complete.',
@@ -326,7 +335,7 @@ export const en = {
   models: {
     readOnly: 'Read-only discovery',
     intro:
-      'Models reported by the local gateway and its loopback providers. Discovery is strictly read-only: this page never loads, unloads, downloads or executes a model, and never invents metadata or assumes residency. Select an eligible model to use it in both AI Chat and Advanced Lab.',
+      'Models reported by the gateway and its configured providers. Discovery is strictly read-only: this page never loads, unloads, downloads or executes a model, and never invents metadata or assumes residency. Select an eligible model to use it in both AI Chat and Advanced Lab.',
     selection: 'Shared model selection',
     selected: 'Selected',
     noEligible: 'No eligible model',
@@ -341,9 +350,11 @@ export const en = {
     selectionHint: 'Selecting a model does not start inference or load it into the provider.',
     discovered: 'Discovered models',
     refresh: 'Refresh discovery',
-    loading: 'Contacting the local gateway and providers for read-only model discovery…',
+    loading: 'Contacting the gateway and providers for read-only model discovery…',
     unreachable:
-      'The gateway answered, but no configured model provider is reachable. Check that Ollama or LM Studio is running on its configured loopback address, then refresh.',
+      'The gateway answered, but no configured model provider is reachable. Check that Ollama or LM Studio is running on its configured address, then refresh.',
+    disabledNotice:
+      'The gateway is connected and responding. Inference is disabled and no model provider is available; the library remains read-only.',
     filters: 'Filter discovered models',
     search: 'Search models',
     placeholder: 'Name, provider, quantisation…',

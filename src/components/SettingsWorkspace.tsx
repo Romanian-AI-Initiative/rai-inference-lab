@@ -136,7 +136,7 @@ export function SettingsWorkspace({
         <>
           <div className={kit.badgeRow} role="status" id="settings-status">
             <Badge tone="local">{t.settings.gatewayOnline}</Badge>
-            <Badge tone={data.inference.enabled ? 'local' : 'locked'}>{data.inference.enabled ? t.settings.inferenceOn : t.settings.inferenceOff}</Badge>
+            <Badge tone={data.inference.enabled ? 'local' : 'neutral'}>{data.inference.enabled ? t.settings.inferenceOn : t.settings.inferenceOff}</Badge>
             <Badge tone={connected ? 'local' : 'neutral'}>{connected ? t.settings.providerConnected : t.settings.providerDisconnected}</Badge>
             <Badge tone={available ? 'local' : 'neutral'}>{available ? t.settings.modelAvailable : t.settings.modelUnavailable}</Badge>
           </div>
