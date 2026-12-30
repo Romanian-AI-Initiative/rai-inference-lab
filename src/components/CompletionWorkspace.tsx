@@ -37,6 +37,7 @@ import completionStyles from './CompletionWorkspace.module.css'
 interface CompletionWorkspaceProps {
   params: CompletionParams
   maxNewTokensLimit: number
+  maxPrefixBytes?: number
   tokenPresets: TokenPresetAvailability
   paramsAreDefault: boolean
   seedInvalid: boolean
@@ -62,6 +63,7 @@ interface CompletionWorkspaceProps {
 export function CompletionWorkspace({
   params,
   maxNewTokensLimit,
+  maxPrefixBytes,
   tokenPresets,
   paramsAreDefault,
   seedInvalid,
@@ -89,7 +91,9 @@ export function CompletionWorkspace({
   const selectedModelInfo = completionModels.find((model) => model.id === selectedModel)
   const isStreaming = completionRun.status === 'streaming'
   const hasOutputPanel = completionRun.status !== 'idle'
-  const canRun = executionAllowed && prompt.trim() !== '' && !seedInvalid && !isStreaming
+  const prefixBytes = maxPrefixBytes === undefined ? 0 : new TextEncoder().encode(prompt).length
+  const tooLong = maxPrefixBytes !== undefined && prefixBytes > maxPrefixBytes
+  const canRun = !tooLong && executionAllowed && prompt.trim() !== '' && !seedInvalid && !isStreaming
   const telemetry = completionRun.telemetry
   const completion = describeCompletion(
     completionRun.finishReason,
@@ -300,10 +304,12 @@ export function CompletionWorkspace({
                 value={prompt}
                 onChange={(event) => onPromptChange(event.target.value)}
                 disabled={isStreaming}
+                aria-invalid={tooLong}
                 aria-describedby="completion-prompt-hint"
               />
               <p id="completion-prompt-hint" className={styles.fieldHint}>
-                {t.textCompletion.promptHint}
+                {t.textCompletion.promptHint}{' '}
+                {maxPrefixBytes !== undefined && <strong>{prefixBytes} / {maxPrefixBytes} {language === 'ro' ? 'octeți' : 'bytes'} UTF-8</strong>}
               </p>
             </div>
 

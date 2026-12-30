@@ -37,7 +37,7 @@ function App() {
   const labRun = useLabRun()
   const completionRun = useCompletionRun()
   const gatewayOnline = gateway.status === 'online'
-  const runHistory = useRunHistory(mode === 'results' || mode === 'reports', gatewayOnline)
+  const runHistory = useRunHistory(mode === 'results' || mode === 'reports', gateway.gatewayReachable)
 
   const [chatDraft, setChatDraft] = useState('')
   const [labParams, setLabParams] = useState<LabParams>(DEFAULT_LAB_PARAMS)
@@ -193,6 +193,7 @@ function App() {
         <CompletionWorkspace
           params={effectiveCompletionParams}
           maxNewTokensLimit={completionLimit}
+          maxPrefixBytes={gateway.limits?.maxPrefixBytes}
           tokenPresets={completionTokenPresets}
           paramsAreDefault={completionParamsAreDefault(completionParams)}
           seedInvalid={completionSeedInvalid}
@@ -265,7 +266,7 @@ function App() {
     case 'benchmark':
       workspace = (
         <BenchmarkWorkspace
-          gatewayOnline={gatewayOnline}
+          gatewayOnline={gateway.gatewayReachable}
           gatewayLoading={gateway.loading}
           models={gateway.models}
           selectedModel={effectiveSelectedModel}
@@ -276,12 +277,13 @@ function App() {
       )
       break
     case 'reports':
-      workspace = <ReportsWorkspace gatewayOnline={gatewayOnline} history={runHistory} />
+      workspace = <ReportsWorkspace gatewayOnline={gateway.gatewayReachable} history={runHistory} />
       break
     case 'settings':
       workspace = (
         <SettingsWorkspace
-          gatewayOnline={gatewayOnline}
+          hasModels={gateway.models.length > 0}
+          gatewayOnline={gateway.gatewayReachable}
           gatewayLoading={gateway.loading}
           gatewayCheckedAt={gateway.checkedAt}
           onRefreshGateway={gateway.refresh}
@@ -289,7 +291,7 @@ function App() {
       )
       break
     default:
-      workspace = <ResultsWorkspace gatewayOnline={gatewayOnline} history={runHistory} />
+      workspace = <ResultsWorkspace gatewayOnline={gateway.gatewayReachable} history={runHistory} />
       break
   }
 
@@ -302,7 +304,7 @@ function App() {
       <Sidebar activeMode={mode} />
 
       <div className={styles.main}>
-        <TopHeader mode={mode} gatewayOnline={gatewayOnline} modelCount={gateway.models.length} />
+        <TopHeader mode={mode} gatewayOnline={gateway.gatewayReachable} modelCount={gateway.models.length} />
         <main id="workspace-main" ref={mainRef} className={styles.content} tabIndex={-1}>
           {workspace}
         </main>

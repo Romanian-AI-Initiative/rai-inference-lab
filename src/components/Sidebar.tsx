@@ -1,9 +1,9 @@
+import wordmark from '../../server/branding/rai.png'
 import { useLanguage } from '../i18n/useLanguage'
 import { WORKSPACES, type WorkspaceMode } from '../lib/workspace'
 import {
   ActivityIcon,
   BenchmarkIcon,
-  BrandMark,
   ChatIcon,
   InfoIcon,
   LabIcon,
@@ -72,7 +72,7 @@ export function Sidebar({ activeMode }: SidebarProps) {
   return (
     <aside className={styles.sidebar}>
       <div className={styles.brand}>
-        <BrandMark size={38} />
+        <img src={wordmark} alt="" width="60" height="25" />
         <div className={styles.brandText}>
           <span className={styles.brandName}>RAI Inference Lab</span>
           <span className={styles.brandMeta}>{t.common.brand}</span>

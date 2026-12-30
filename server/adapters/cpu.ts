@@ -1,39 +1,10 @@
-import { createConnection } from 'node:net'
+import { exchange } from './socket.ts'
 import { GatewayError } from '../errors.ts'
-import { emptyModelMetadata, parseStreamFrame } from './shared.ts'
+import { emptyModelMetadata } from './shared.ts'
 import type { AdapterCompletionRequest, AdapterContext, AdapterModelInfo, AdapterStreamEvent, InferenceAdapter } from './types.ts'
 
 export const CPU_MODEL = 'rai-llm/rai-150m-base'
 export const CPU_REVISION = '9f8cf0dc50568a07ee6d65f01e64c20fe9cd6a6a'
-
-// One request per Unix socket. The local path is never taken from environment or HTTP.
-async function* exchange(path: string, payload: object, signal?: AbortSignal) {
-  signal?.throwIfAborted()
-  const socket = createConnection({ path, signal })
-  try {
-    socket.write(JSON.stringify(payload) + '\n')
-    let buffer = ''
-    let bytes = 0
-    const decoder = new TextDecoder('utf-8', { fatal: true })
-    for await (const chunk of socket) {
-      bytes += chunk.length
-      if (bytes > 65536) throw new GatewayError('malformed_stream', 'Oversized CPU response.')
-      buffer += decoder.decode(chunk, { stream: true })
-      let end: number
-      while ((end = buffer.indexOf('\n')) >= 0) {
-        yield parseStreamFrame(buffer.slice(0, end))
-        buffer = buffer.slice(end + 1)
-      }
-    }
-    throw new GatewayError('upstream_disconnected', 'CPU response ended prematurely.')
-  } catch (error) {
-    signal?.throwIfAborted()
-    if (error instanceof GatewayError) throw error
-    throw new GatewayError('backend_unreachable', 'CPU service unavailable.')
-  } finally {
-    socket.destroy()
-  }
-}
 
 export class CpuAdapter implements InferenceAdapter {
   readonly id = 'cpu'

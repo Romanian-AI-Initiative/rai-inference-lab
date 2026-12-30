@@ -1,3 +1,4 @@
+import { MAX_PREFIX_BYTES, MODEL_REF, REQUESTS_PER_MINUTE } from './privateOllamaPolicy.ts'
 import { CORPUS_VERSION } from '../benchmarks/lib/caseSchema.ts'
 import { GATEWAY_VERSION, type GatewayConfig, type ProviderId } from './config.ts'
 import { findPdfBrowser } from './export.ts'
@@ -7,9 +8,13 @@ export interface SettingsProviderHealth {
   reachable: boolean
   latencyMs?: number
   error?: string
+  generationAllowed?: boolean
+  modelAvailable?: boolean
+  revision?: string | null
 }
 
 export interface SettingsPayloadOptions {
+  admin?: boolean
   checkedAt?: string
   nodeVersion?: string
   pdfBrowserAvailable?: boolean
@@ -38,7 +43,12 @@ export function buildSettingsPayload(
 ): Record<string, unknown> {
   const healthById = new Map(health.map((entry) => [entry.id, entry]))
   const cpu = healthById.get('cpu')
-  const providers = config.cpuEnabled ? [{
+  const privateProbe = healthById.get('ollama')
+  const enabled = config.inferenceEnabled && (!config.privateOllama || privateProbe?.generationAllowed === true)
+  const providers = config.privateOllama ? [{
+    id: 'ollama', label: 'Ollama', envVar: 'RAI_GATEWAY_PRIVATE_OLLAMA', configured: true, baseUrl: null,
+    reachable: privateProbe?.reachable ?? false, latencyMs: privateProbe?.latencyMs ?? null, error: privateProbe?.error ?? null,
+  }] : config.cpuEnabled ? [{
     id: 'cpu', label: 'Transformers CPU', envVar: 'RAI_GATEWAY_CPU', configured: true, baseUrl: null,
     reachable: cpu?.reachable ?? false, latencyMs: cpu?.latencyMs ?? null, error: cpu?.error ?? null,
   }] : PROVIDER_ORDER.map((id) => {
@@ -49,7 +59,7 @@ export function buildSettingsPayload(
       label: PROVIDER_LABELS[id],
       envVar: PROVIDER_ENV[id],
       configured: configured !== undefined,
-      baseUrl: configured?.baseUrl ?? null,
+      baseUrl: null,
       reachable: configured === undefined ? null : (probe?.reachable ?? false),
       latencyMs: configured === undefined || probe?.latencyMs === undefined ? null : probe.latencyMs,
       error: configured === undefined ? null : (probe?.error ?? null),
@@ -69,16 +79,23 @@ export function buildSettingsPayload(
       allowedOrigins: [...config.allowedOrigins],
     },
     inference: {
-      enabled: config.inferenceEnabled,
-      authorization: config.inferenceEnabled ? 'enabled-by-environment' : 'disabled-by-default',
+      enabled,
+      authorization: enabled ? 'enabled-by-environment' : 'disabled-by-default',
       requireResidentModel: config.requireResidentModel,
       envVar: 'RAI_GATEWAY_ENABLE_INFERENCE',
     },
     providers,
+    ...(config.privateOllama ? {
+      modelAvailable: privateProbe?.modelAvailable === true,
+      ...(options.admin ? { adminPolicy: {
+        model: MODEL_REF, revision: privateProbe?.revision ?? null, relayEnabled: privateProbe?.generationAllowed === true,
+      } } : {}),
+    } : {}),
     limits: {
       maxOutputTokens: config.maxOutputTokens,
       defaultMaxTokens: config.defaultMaxTokens,
       maxBodyBytes: config.maxBodyBytes,
+      ...(config.privateOllama ? { maxPrefixBytes: MAX_PREFIX_BYTES, requestsPerMinute: REQUESTS_PER_MINUTE } : {}),
       maxConcurrentRuns: config.maxConcurrentRuns,
       discoveryTimeoutMs: config.discoveryTimeoutMs,
       firstTokenTimeoutMs: config.firstTokenTimeoutMs,

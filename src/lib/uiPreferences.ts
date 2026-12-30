@@ -1,3 +1,5 @@
+import type { Language } from './languageCookie.ts'
+
 export const REPORT_FORMATS = ['json', 'csv', 'html', 'pdf'] as const
 export type ReportFormat = (typeof REPORT_FORMATS)[number]
 
@@ -60,7 +62,7 @@ export function writePreferredReportFormat(
   }
 }
 
-export type Language = 'ro' | 'en'
+export type { Language }
 export const LANGUAGE_KEY = 'rai-inference-lab.language'
 
 export function readLanguage(storage: PreferenceStorageReader | null = browserStorage()): Language {

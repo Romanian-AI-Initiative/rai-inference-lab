@@ -507,7 +507,7 @@ export const ro: typeof en = {
     reviewOnly: 'Doar evaluare manuală. Codul generat nu se execută niciodată.',
     repositoryCorpus: 'Corpus din sursa de încredere',
     offlineIntro: 'Corpusul verificat poate fi consultat doar prin serverul local. Pornește serverul cu',
-    offlineEnd: ', apoi revino la această pagină. Nu se simulează rezultate în lipsa conexiunii.',
+    offlineEnd: ' Nu se simulează rezultate în lipsa conexiunii.',
     suiteError: 'Suita de teste nu a putut fi încărcată:',
     trustedSource: 'Depozit de cod verificat',
     reviewSummary: (draft: number, approved: number) =>
@@ -653,7 +653,7 @@ export const ro: typeof en = {
       'Istoricul exporturilor nu se salvează. Interfața nu păstrează informații despre exporturile anterioare. La fiecare descărcare se generează un raport nou din rulările reale selectate.',
     offline:
       'nu răspunde. Lista rulărilor și exportul rapoartelor nu sunt disponibile. Pornește serverul cu',
-    offlineEnd: '. Nu se simulează înregistrări sau rapoarte.',
+    offlineEnd: ' Nu se simulează înregistrări sau rapoarte.',
     disabled:
       'pentru a înregistra rulările local, apoi finalizează o rulare reală înainte de a exporta un raport. Nu se simulează rezultate și nu se salvează date demonstrative. Fără rulări reale înregistrate nu se pot genera rapoarte.',
     cli: 'La generarea rapoartelor se aplică aceleași măsuri de protecție a datelor ca în cazul comenzii locale',
@@ -681,6 +681,18 @@ export const ro: typeof en = {
       'Raport PDF generat local din versiunea HTML cu date protejate, folosind un browser Chromium instalat.',
   },
   settings: {
+    gatewayOnline: 'Gateway conectat',
+    inferenceOn: 'Inferență activată',
+    inferenceOff: 'Inferență dezactivată',
+    providerConnected: 'Furnizor conectat',
+    providerDisconnected: 'Furnizor deconectat',
+    modelAvailable: 'Model disponibil',
+    modelUnavailable: 'Model indisponibil',
+    adminPolicy: 'Politica modelului · doar administratori',
+    relay: 'Generare prin releu',
+    digest: 'Amprentă verificată',
+    policyHint: 'Doar pentru consultare. Modificările necesită verificare și o nouă implementare.',
+    memberLimit: (bytes: number, requests: number) => `Prefix: ${bytes} octeți UTF-8. ${requests} cereri pe minut pentru fiecare membru.`,
     readOnly: 'Diagnostic · doar citire',
     intro:
       'Verifică starea conexiunii, configurația furnizorilor, confidențialitatea, limitele de generare și autorizarea inferenței. Setările serverului și ale furnizorilor sunt stabilite la pornire prin variabile de mediu și nu pot fi modificate din browser. Nu se afișează secrete sau căi de acces private.',
@@ -700,8 +712,7 @@ export const ro: typeof en = {
     noAuthentication: 'Fără autentificare (acces exclusiv local)',
     checked: 'Ultima verificare',
     noOrigins: 'niciuna configurată',
-    connectionNote:
-      '. Serverul nu autentifică utilizatorii deoarece acceptă exclusiv conexiuni locale. Nu îl expune niciodată printr-un proxy sau tunel.',
+    connectionNote: '. Autentificarea și verificarea originii sunt gestionate de gateway.',
     authorisation: 'Autorizarea inferenței',
     byEnvironment: 'Activată prin configurare',
     defaultOff: 'Dezactivată implicit',
@@ -738,8 +749,7 @@ export const ro: typeof en = {
     providerOff: 'Dezactivat prin configurare (off)',
     probe: 'Verificarea conexiunii',
     notProbed: 'Neverificată',
-    providerHint:
-      'La pornirea serverului, adresele furnizorilor sunt fixate la adrese URL locale validate. Datele din cereri nu pot schimba aceste adrese. Funcțiile și metadatele modelelor detectate apar în biblioteca de modele, doar pentru consultare.',
+    providerHint: 'Descoperirea este doar pentru consultare. Disponibilitatea unui model nu activează inferența.',
     limits: 'Limite de generare și execuție',
     enforced: 'Impuse de server',
     defaultLimit: 'Limită implicită de tokeni pe răspuns',
@@ -802,8 +812,7 @@ export const ro: typeof en = {
     preferredFormat: 'Formatul preferat pentru rapoarte',
     preferenceHint:
       'Preferința este salvată doar în acest browser. Nu afectează inferența, securitatea sau setările serverului.',
-    noConnection: 'nu răspunde. Datele de diagnostic nu sunt disponibile. Pornește serverul cu',
-    offlineHint: 'într-un terminal, apoi verifică din nou. Nu se simulează date în lipsa conexiunii.',
+    noConnection: 'Gateway indisponibil. Reîncearcă sau contactează administratorul.',
     error: 'Setările serverului local nu au putut fi încărcate:',
     snapshot: (checked: string | null) =>
       `Ultima verificare a serverului: ${checked ?? 'în așteptare'}. Origini permise în browser:`,

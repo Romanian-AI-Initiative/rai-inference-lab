@@ -501,7 +501,7 @@ export const en = {
     reviewOnly: 'Manual human review only (NEEDS_REVIEW); generated code is never executed',
     repositoryCorpus: 'Trusted repository corpus',
     offlineIntro: 'The trusted benchmark corpus is served read-only by the local gateway. Start it with',
-    offlineEnd: ', then return to this page. No results are simulated while offline.',
+    offlineEnd: ' No results are simulated while offline.',
     suiteError: 'Could not load the benchmark suite:',
     trustedSource: 'trusted-repository',
     reviewSummary: (draft: number, approved: number) =>
@@ -641,7 +641,7 @@ export const en = {
     history:
       'Export history: not persisted. This UI does not record past exports because no persisted export metadata exists; each download is generated fresh from the selected real runs.',
     offline: 'is not reachable, so run inventory and report exports are unavailable. Start it with',
-    offlineEnd: '. No records or reports are simulated.',
+    offlineEnd: ' No records or reports are simulated.',
     disabled:
       'to capture local run records, then complete a real run before exporting a report. Nothing is simulated, no demonstration records are stored, and no report can be generated without real recorded runs.',
     cli: 'Report generation uses the same sanitised export pipeline as the local',
@@ -664,6 +664,18 @@ export const en = {
     pdf: 'Locally rendered PDF of the sanitised HTML report via an installed Chromium browser.',
   },
   settings: {
+    gatewayOnline: 'Gateway online',
+    inferenceOn: 'Inference enabled',
+    inferenceOff: 'Inference disabled',
+    providerConnected: 'Provider connected',
+    providerDisconnected: 'Provider disconnected',
+    modelAvailable: 'Model available',
+    modelUnavailable: 'Model unavailable',
+    adminPolicy: 'Model policy · administrators only',
+    relay: 'Relay generation',
+    digest: 'Verified digest',
+    policyHint: 'Read only. Changes require operator review and a new deployment.',
+    memberLimit: (bytes: number, requests: number) => `Prefix: ${bytes} UTF-8 bytes. ${requests} requests per member per minute.`,
     readOnly: 'Read-only diagnostics',
     intro:
       'Gateway connectivity, read-only provider configuration, privacy status, generation limits and inference authorisation. Gateway and provider settings are managed by environment variables at startup and cannot be changed from the browser. No secrets or private filesystem paths are exposed here.',
@@ -683,8 +695,7 @@ export const en = {
     noAuthentication: 'None (loopback-only design)',
     checked: 'Diagnostics checked',
     noOrigins: 'none configured',
-    connectionNote:
-      '. The gateway has no user authentication because it binds strictly to loopback; never expose it through a proxy or tunnel.',
+    connectionNote: '. Authentication and origin checks are enforced by the gateway.',
     authorisation: 'Inference authorisation',
     byEnvironment: 'Enabled by environment',
     defaultOff: 'Disabled by default',
@@ -721,8 +732,7 @@ export const en = {
     providerOff: 'Disabled via environment (off)',
     probe: 'Reachability probe',
     notProbed: 'Not probed',
-    providerHint:
-      'Provider addresses are fixed to validated loopback URLs at gateway startup. Request data can never alter an upstream URL. Capabilities and model metadata are shown in the Model Library from read-only discovery.',
+    providerHint: 'Discovery is read-only. Model availability does not enable inference.',
     limits: 'Generation and runtime limits',
     enforced: 'Server-authoritative',
     defaultLimit: 'Default max output tokens',
@@ -782,8 +792,7 @@ export const en = {
     preferredFormat: 'Preferred report format',
     preferenceHint:
       'Stored only in this browser’s local storage; it never affects inference, security or gateway configuration.',
-    noConnection: 'is not reachable, so diagnostics are unavailable. Start it with',
-    offlineHint: 'in a terminal, then check again. Nothing is simulated while offline.',
+    noConnection: 'Gateway unavailable. Retry or contact the administrator.',
     error: 'Could not load gateway settings:',
     snapshot: (checked: string | null) =>
       `Last gateway snapshot: ${checked ?? 'pending'}. Allowed browser origins:`,

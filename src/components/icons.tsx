@@ -1,4 +1,4 @@
-import { useId, type ReactNode, type SVGProps } from 'react'
+import type { ReactNode, SVGProps } from 'react'
 
 type IconProps = SVGProps<SVGSVGElement> & { size?: number }
 
@@ -18,23 +18,6 @@ function Icon({ size = 18, children, ...props }: IconProps & { children: ReactNo
       {...props}
     >
       {children}
-    </svg>
-  )
-}
-
-export function BrandMark({ size = 36 }: { size?: number }) {
-  const gradientId = useId()
-  return (
-    <svg width={size} height={size} viewBox="0 0 40 40" fill="none" aria-hidden="true" focusable="false">
-      <defs>
-        <linearGradient id={gradientId} x1="4" y1="4" x2="36" y2="36" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#818cf8" />
-          <stop offset="1" stopColor="#22d3ee" />
-        </linearGradient>
-      </defs>
-      <rect x="1" y="1" width="38" height="38" rx="11" fill={`url(#${gradientId})`} />
-      <rect x="1.5" y="1.5" width="37" height="37" rx="10.5" stroke="rgba(255,255,255,0.22)" />
-      <path d="M8 21h5l3.2-8 5 14 3.2-7H32" stroke="#060b18" strokeWidth="2.7" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   )
 }

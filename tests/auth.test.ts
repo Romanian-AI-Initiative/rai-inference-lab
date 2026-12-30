@@ -1,3 +1,8 @@
+import { createRelay } from '../deploy/ollama-relay.ts'
+import { once } from 'node:events'
+import { randomUUID } from 'node:crypto'
+import { PrivateOllamaAdapter } from '../server/adapters/privateOllama.ts'
+import { MODEL, MODEL_DIGEST, MODEL_REF } from '../server/privateOllamaPolicy.ts'
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import { loadConfigFromEnv, type AuthConfig, type GatewayConfig } from '../server/config.ts'
@@ -31,6 +36,7 @@ type MembershipMode =
   | 'unavailable'
 
 interface MockGitHubState {
+  userId?: number
   tokenRequests: Array<Record<string, string>>
   userRequests: number
   membershipRequests: number
@@ -91,7 +97,7 @@ async function startMockGitHub(state: MockGitHubState): Promise<TestServer> {
         res.end()
         return
       }
-      sendJsonMock(res, 200, { id: 12345, login: 'octocat' })
+      sendJsonMock(res, 200, { id: state.userId ?? 12345, login: 'octocat' })
       return
     }
     if (path === '/user/memberships/orgs/Romanian-AI-Initiative' && req.method === 'GET') {
@@ -156,7 +162,7 @@ interface AuthFixture {
 
 async function startAuthFixture(
   t: TestContext,
-  options: { auth?: Partial<AuthConfig>; config?: Partial<GatewayConfig> } = {},
+  options: { auth?: Partial<AuthConfig>; config?: Partial<GatewayConfig>; adapter?: PrivateOllamaAdapter } = {},
 ): Promise<AuthFixture> {
   const state = mockGitHubState()
   const github = await startMockGitHub(state)
@@ -177,6 +183,7 @@ async function startAuthFixture(
     timeoutMs: 2000,
   })
   const gateway = await startGateway(config, {
+    adapters: options.adapter ? [options.adapter] : undefined,
     githubAuthClient,
     authNow: () => clock.value,
     logger: (line) => logs.push(line),
@@ -787,14 +794,31 @@ test('sign-in page, methods and unknown auth routes behave safely', async (t) =>
   assert.match(String(page.headers['content-type']), /^text\/html/)
   assert.equal(page.headers['content-security-policy'], PREVIEW_SECURITY_HEADERS['Content-Security-Policy'])
   assert.equal(page.headers['x-frame-options'], 'DENY')
-  assert.match(page.body, /Sign in with GitHub/)
+  assert.match(page.body, /Autentifică-te cu GitHub/)
+  assert.match(page.body, /<html lang="ro">/)
+  assert.match(page.body, /O contribuție independentă/)
+  assert.doesNotMatch(page.body, /<script|Sign in with GitHub/i)
   assert.match(page.body, /Romanian-AI-Initiative/)
   assert.equal(page.body.includes('test-client-secret'), false)
 
   const errorPage = await rawRequest(fixture.gateway.baseUrl, {
     path: '/api/auth/login?error=membership_required',
   })
-  assert.match(errorPage.body, /not an active member/)
+  assert.match(errorPage.body, /nu este membru activ/)
+  assert.match(errorPage.body, /lang=en&amp;error=membership_required/)
+  const english = await rawRequest(fixture.gateway.baseUrl, {
+    path: '/api/auth/login?lang=en&error=membership_required',
+    headers: { Cookie: '__Host-rai_lang=ro' },
+  })
+  assert.match(english.body, /not an active member/)
+  assert.match(english.body, /Sign in with GitHub/)
+  assert.match(String(english.headers['set-cookie']), /__Host-rai_lang=en; Path=\/; Max-Age=31536000; Secure; SameSite=Lax/)
+  const remembered = await rawRequest(fixture.gateway.baseUrl, {
+    path: '/api/auth/login?lang=invalid&error=invalid_state',
+    headers: { Cookie: '__Host-rai_lang=en' },
+  })
+  assert.match(remembered.body, /Sign-in could not be verified/)
+  assert.equal(remembered.headers['set-cookie'], undefined)
 
   const { sessionCookie } = await loginSuccess(fixture)
   const redirect = await rawRequest(fixture.gateway.baseUrl, {
@@ -841,4 +865,73 @@ test('basic mode remains the unchanged default with no OAuth routes or session r
   const config = loadConfigFromEnv({})
   assert.equal(config.authMode, 'basic')
   assert.equal(config.auth, null)
+})
+
+test('private Ollama: authenticated raw SSE, member quota across sessions, admin visibility and allowlist', async (t) => {
+  const digest = MODEL_DIGEST
+  const calls: string[] = []
+  const bodies: string[] = []
+  const mock = await startMockServer((req, res, body) => {
+    calls.push(`${req.method} ${req.url}`)
+    if (req.url === '/api/tags') {
+      return sendJsonMock(res, 200, { models: [
+        { name: 'other-private-model' },
+        { name: MODEL, model: MODEL, digest, details: { family: 'llama', quantization_level: 'Q5_K_M' } },
+      ] })
+    }
+    bodies.push(body)
+    res.writeHead(200, { 'content-type': 'application/x-ndjson' })
+    res.write(JSON.stringify({ model: MODEL, response: ' continuare', done: false }) + '\n')
+    res.end(JSON.stringify({ model: MODEL, response: '', done: true, done_reason: 'stop', eval_count: 2 }) + '\n')
+  })
+  t.after(() => mock.close())
+  const path = process.platform === 'win32' ? `\\\\.\\pipe\\rai-${randomUUID()}` : `/tmp/rai-${randomUUID()}.sock`
+  const relay = createRelay(digest, true, mock.port)
+  relay.listen(path)
+  await once(relay, 'listening')
+  t.after(() => { relay.close() })
+  const fixture = await startAuthFixture(t, { adapter: new PrivateOllamaAdapter(path), config: {
+    privateOllama: true, allowedModels: [MODEL_REF], maxOutputTokens: 128, defaultMaxTokens: 128,
+  } })
+  const post = (cookie: string, csrf: string, model = MODEL_REF, prompt = '  Prefix țară \n', tokens = 8) =>
+    rawRequest(fixture.gateway.baseUrl, { path: '/api/completion', method: 'POST', headers: {
+      Cookie: cookie, Origin: PUBLIC_ORIGIN, 'X-RAI-CSRF': csrf, 'Content-Type': 'application/json',
+    }, body: JSON.stringify({ model, prompt, parameters: { max_new_tokens: tokens } }) })
+  assert.equal((await post('', '')).status, 401)
+  const { sessionCookie, csrfToken } = await loginSuccess(fixture)
+  assert.equal((await post(sessionCookie, 'bad')).status, 403)
+  assert.equal((await post(sessionCookie, csrfToken, 'ollama:other')).status, 404)
+  assert.equal((await post(sessionCookie, csrfToken, MODEL_REF, 'ș'.repeat(257))).status, 413)
+  assert.equal((await post(sessionCookie, csrfToken, MODEL_REF, 'x', 129)).status, 400)
+  assert.deepEqual(calls, [])
+  const settings = (cookie: string) => rawRequest(fixture.gateway.baseUrl, { path: '/api/settings', headers: { Cookie: cookie } })
+  const member = await settings(sessionCookie)
+  assert.doesNotMatch(member.body, /adminPolicy|11434|relay.sock|other-private-model/)
+  assert.equal(JSON.parse(member.body).modelAvailable, true)
+  const list = await rawRequest(fixture.gateway.baseUrl, { path: '/api/models', headers: { Cookie: sessionCookie } })
+  assert.doesNotMatch(list.body, /other-private-model/)
+  const [model] = JSON.parse(list.body).models
+  assert.equal(model.id, MODEL_REF)
+  assert.equal(model.revision, digest)
+  assert.equal(model.capabilities.chat, false)
+  assert.equal(model.resident, null)
+  for (let i = 0; i < 6; i++) {
+    const response = await post(sessionCookie, csrfToken)
+    assert.equal(response.status, 200)
+    assert.match(response.body, /event: delta[\s\S]* continuare[\s\S]*event: done/)
+  }
+  assert.deepEqual(JSON.parse(bodies[0]), { model: MODEL, prompt: '  Prefix țară \n', raw: true, stream: true,
+    options: { num_ctx: 1024, num_predict: 8, temperature: 0.7, top_p: 0.9 } })
+  const second = await loginSuccess(fixture)
+  const denied = await post(second.sessionCookie, second.csrfToken)
+  assert.equal(denied.status, 429)
+  assert.equal(JSON.parse(denied.body).error.code, 'quota_exceeded')
+  fixture.state.userId = 9876
+  fixture.state.membershipMode = 'active_admin'
+  const admin = await loginSuccess(fixture)
+  assert.equal(JSON.parse((await settings(admin.sessionCookie)).body).adminPolicy.revision, digest)
+  assert.equal((await post(admin.sessionCookie, admin.csrfToken)).status, 200)
+  assert.equal(bodies.length, 7)
+  assert.ok(calls.every(c => c === 'GET /api/tags' || c === 'POST /api/generate'))
+  assert.doesNotMatch(fixture.logs.join('\n'), /Prefix|continuare|gho_test_access_token/)
 })

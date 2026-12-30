@@ -36,10 +36,14 @@ export interface SettingsData {
     envVar: string
   }
   providers: SettingsProvider[]
+  modelAvailable: boolean | null
+  adminPolicy: { model: string; revision: string | null; relayEnabled: boolean } | null
   limits: {
     maxOutputTokens: number
     defaultMaxTokens: number
     maxBodyBytes: number
+    maxPrefixBytes: number | null
+    requestsPerMinute: number | null
     maxConcurrentRuns: number
     discoveryTimeoutMs: number
     firstTokenTimeoutMs: number
@@ -256,10 +260,16 @@ export function parseSettingsResponse(payload: unknown): SettingsData | null {
       envVar: inferenceEnvVar,
     },
     providers,
+    modelAvailable: bool(payload.modelAvailable),
+    adminPolicy: isRecord(payload.adminPolicy) && typeof payload.adminPolicy.model === 'string' ? {
+      model: payload.adminPolicy.model, revision: str(payload.adminPolicy.revision), relayEnabled: payload.adminPolicy.relayEnabled === true,
+    } : null,
     limits: {
       maxOutputTokens,
       defaultMaxTokens,
       maxBodyBytes,
+      maxPrefixBytes: num(limits.maxPrefixBytes),
+      requestsPerMinute: num(limits.requestsPerMinute),
       maxConcurrentRuns,
       discoveryTimeoutMs,
       firstTokenTimeoutMs,

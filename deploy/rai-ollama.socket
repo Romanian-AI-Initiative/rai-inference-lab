@@ -1,0 +1,14 @@
+[Unit]
+Description=RAI private completion socket
+
+[Socket]
+ListenStream=/run/rai-ollama/relay.sock
+SocketUser=root
+SocketGroup=rai-ollama-client
+SocketMode=0660
+DirectoryMode=0755
+RemoveOnStop=yes
+Backlog=8
+
+[Install]
+WantedBy=sockets.target

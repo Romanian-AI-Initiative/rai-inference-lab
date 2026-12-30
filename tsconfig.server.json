@@ -16,5 +16,5 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["server/**/*.ts", "tests/**/*.ts", "benchmarks/**/*.ts", "scripts/**/*.ts"]
+  "include": ["deploy/relay-main.ts", "server/**/*.ts", "tests/**/*.ts", "benchmarks/**/*.ts", "scripts/**/*.ts"]
 }

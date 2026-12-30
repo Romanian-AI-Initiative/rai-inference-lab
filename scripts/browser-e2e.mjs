@@ -14,6 +14,7 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { AUTH_PAGE_HEADERS, loginLanguage, renderLoginPage } from '../server/auth/loginPage.ts'
 import { PREVIEW_SECURITY_HEADERS } from '../vite.headers.ts'
 
 const projectRoot = resolve(fileURLToPath(new URL('..', import.meta.url)))
@@ -235,6 +236,7 @@ function mockBenchmarkSuite() {
 function mockSettings() {
   return {
     schemaVersion: 'settings-v1',
+    modelAvailable: !state.offline && !state.missingModel,
     checkedAt: '2026-12-29T00:00:00.000Z',
     gateway: {
       version: '0.1.0',
@@ -242,7 +244,7 @@ function mockSettings() {
       port: 8787,
       nodeVersion: 'v24.22.1',
       loopbackOnly: true,
-      authenticationEnabled: false,
+      authenticationEnabled: state.memberSettings === true,
       allowedOrigins: ['http://localhost:5173', 'http://localhost:4173'],
     },
     inference: {
@@ -251,7 +253,7 @@ function mockSettings() {
       requireResidentModel: false,
       envVar: 'RAI_GATEWAY_ENABLE_INFERENCE',
     },
-    providers: [
+    providers: state.offline ? [] : [
       {
         id: 'ollama',
         label: 'Ollama',
@@ -644,6 +646,7 @@ async function handleApi(req, res, pathname, body) {
     return
   }
   if (pathname === '/api/health') {
+    if (state.gatewayDown) return sendJson(res, 503, {})
     sendJson(res, 200, {
       ok: true,
       service: 'rai-inference-gateway',
@@ -820,6 +823,14 @@ async function handleApi(req, res, pathname, body) {
 async function startMockServer() {
   const server = createServer((req, res) => {
     const pathname = (req.url ?? '/').split('?')[0]
+    if (pathname === '/api/auth/login') {
+      const { searchParams } = new URL(req.url, 'http://127.0.0.1')
+      const { language, cookie } = loginLanguage(searchParams, req.headers.cookie)
+      if (cookie) res.setHeader('Set-Cookie', cookie)
+      res.writeHead(200, AUTH_PAGE_HEADERS)
+      res.end(renderLoginPage(searchParams.get('error'), 'Romanian-AI-Initiative', language))
+      return
+    }
     if (pathname.startsWith('/api/')) {
       const chunks = []
       req.on('data', (chunk) => chunks.push(chunk))
@@ -1249,6 +1260,9 @@ async function main() {
     })
 
     const resetScenario = () => {
+      state.gatewayDown = false
+      state.missingModel = false
+      state.memberSettings = false
       state.offline = false
       state.limits = { maxOutputTokens: 256, defaultMaxTokens: 128 }
       state.chatScenario = 'basic'
@@ -1306,7 +1320,7 @@ async function main() {
       resetScenario()
       state.offline = true
       await page.navigate('/#/chat')
-      await page.waitFor("document.body.innerText.includes('Deconectat')")
+      await page.waitFor("document.body.innerText.includes('Server conectat')")
       assert.match(await page.bodyText(), /Trimiterea este dezactivată. Serviciul de inferență nu este conectat\./)
       state.offline = false
       state.inferenceEnabled = false
@@ -1375,7 +1389,7 @@ async function main() {
       resetScenario()
       state.offline = true
       await page.navigate('/#/chat')
-      await page.waitFor("document.body.innerText.includes('Offline')", 5000, 'offline chip')
+      await page.waitFor("document.body.innerText.includes('Gateway online')", 5000, 'reachable gateway without provider')
       const text = await page.bodyText()
       assert.ok(text.includes('Sending is disabled — no inference backend is connected.'))
       assert.ok(text.includes('AI Chat'))
@@ -1576,6 +1590,17 @@ async function main() {
       assert.match(hint, /Controls are locked while a run is streaming\./)
       await page.clickButtonContaining('Stop')
       await page.waitFor("document.body.innerText.includes('Stopped — partial output retained')", 5000, 'lab stopped')
+    })
+
+    await runTest('completion: private UTF-8 budget counts multibyte input before sending', async () => {
+      resetScenario()
+      state.limits = { maxOutputTokens: 128, defaultMaxTokens: 128, maxPrefixBytes: 512 }
+      await page.navigate('/#/completion')
+      await page.waitFor("document.querySelector('#completion-prompt-hint')?.textContent.includes('512 bytes')", 5000)
+      await page.typeInto('#completion-prompt', 'ș'.repeat(257))
+      assert.equal(await page.evaluate("document.querySelector('#completion-run').disabled"), true)
+      assert.ok((await page.bodyText()).includes('514 / 512 bytes'))
+      assert.equal(state.lastRequest, null)
     })
 
     await runTest('completion: base-model continuation streams with truthful metadata, catalogue and stop', async () => {
@@ -1788,10 +1813,16 @@ async function main() {
       assert.equal(text.includes('mock-small'), false)
 
       await page.navigate('/#/settings')
-      await page.waitFor("document.body.innerText.includes('Gateway offline')", 5000, 'settings offline state')
-      text = await page.bodyText()
-      assert.ok(text.includes('diagnostics are unavailable'))
-      assert.equal(text.includes('Gateway connectivity and diagnostics'), false)
+      await page.waitFor("document.querySelector('#settings-status') !== null", 5000, 'gateway online without providers')
+      text = (await page.bodyText()).toLowerCase()
+      for (const label of ['gateway online', 'inference disabled', 'provider disconnected', 'model unavailable']) {
+        assert.ok(text.includes(label), label)
+      }
+      assert.equal(text.includes('npm run gateway'), false)
+      state.gatewayDown = true
+      await page.reload()
+      await page.waitFor("document.body.innerText.includes('Gateway unavailable')", 5000)
+      assert.equal((await page.bodyText()).includes('npm run gateway'), false)
 
       await page.navigate('/#/benchmark')
       await page.waitFor("document.body.innerText.includes('Gateway offline')", 5000, 'benchmark offline state')
@@ -1859,6 +1890,21 @@ async function main() {
       assert.deepEqual(page.pageErrors, [])
     })
 
+    await runTest('member settings: connected provider without approved model, RO/EN and no operator controls', async () => {
+      resetScenario()
+      state.missingModel = true
+      state.memberSettings = true
+      await page.navigate('/#/settings')
+      await page.waitFor("document.querySelector('#settings-status') !== null", 5000)
+      const text = (await page.bodyText()).toLowerCase()
+      assert.ok(text.includes('provider connected') && text.includes('model unavailable'))
+      assert.equal(/11434|npm run gateway|no user authentication/.test(text), false)
+      assert.equal(await page.evaluate("document.querySelector('#settings-admin-title,#settings-env-title')"), null)
+      await chooseLanguage('ro')
+      assert.ok((await page.bodyText()).toLowerCase().includes('model indisponibil'))
+      await chooseLanguage('en')
+    })
+
     await runTest('settings: read-only diagnostics, privacy status, env explanations and local preference', async () => {
       resetScenario()
       state.inferenceEnabled = false
@@ -1871,7 +1917,9 @@ async function main() {
       assert.ok(text.toLowerCase().includes('disabled by default'))
       assert.ok(text.includes('None (loopback-only design)'))
       assert.ok(text.includes('Ollama') && text.includes('LM Studio'))
-      assert.ok(text.includes('http://127.0.0.1:11434'))
+      assert.equal(text.includes('http://127.0.0.1:11434'), false)
+      assert.ok(text.toLowerCase().includes('provider connected'))
+      assert.ok(text.toLowerCase().includes('model available'))
       assert.ok(text.toLowerCase().includes('recording disabled'))
       assert.ok(text.includes('RAI_GATEWAY_ENABLE_INFERENCE'))
       assert.ok(text.includes('RAI_GATEWAY_RECORD_RUNS'))
@@ -2176,6 +2224,61 @@ async function main() {
       assert.deepEqual(page.pageErrors, [])
       assert.deepEqual(await page.cssViolations(), [])
     })
+    for (const [width, height] of [[1440, 1000], [390, 844]]) {
+      await runTest(`branding: sidebar, login and icons at ${width}px`, async () => {
+        resetScenario()
+        state.inferenceEnabled = false
+        await page.cdp.send('Emulation.setDeviceMetricsOverride', {
+          width, height, deviceScaleFactor: 1, mobile: width < 600,
+        })
+        await page.navigate('/#/chat')
+        await chooseLanguage('ro')
+        const images = new Set()
+        for (const screen of ['sidebar', 'ro', 'en']) {
+          if (screen === 'ro') {
+            await page.cdp.send('Page.navigate', { url: `${baseUrl}/api/auth/login` })
+          } else if (screen === 'en') {
+            await page.clickSelector('nav a[lang=en]')
+          }
+          const selector = screen === 'sidebar' ? 'aside img' : `html[lang=${screen}] h1 img`
+          await page.waitFor(`document.querySelector('${selector}')?.naturalWidth > 0`)
+          if (screen !== 'sidebar') {
+            images.add(await page.evaluate('document.querySelector("h1 img").src'))
+            const text = await page.bodyText()
+            assert.ok(text.includes(screen === 'ro' ? 'Autentifică-te cu GitHub' : 'Sign in with GitHub'))
+            assert.ok(text.includes(screen === 'ro' ? 'O contribuție independentă' : 'An independent contribution'))
+            assert.ok(await page.evaluate(`Array.from(document.querySelector('main').children).every((el, i, all) =>
+              !i || el.getBoundingClientRect().top >= all[i - 1].getBoundingClientRect().bottom)`))
+          }
+          const rendered = await page.evaluate(`(async () => {
+            const logo = document.querySelector('${selector}');
+            const icons = [];
+            for (const rel of ['icon', 'apple-touch-icon']) {
+              const icon = new Image();
+              icon.src = document.querySelector('link[rel="' + rel + '"]').href;
+              await icon.decode();
+              icons.push([icon.naturalWidth, icon.naturalHeight]);
+            }
+            const box = logo.getBoundingClientRect();
+            return {
+              icons,
+              fits: box.left >= 0 && box.right <= innerWidth && box.width > 0 &&
+                document.documentElement.scrollWidth <= innerWidth,
+              proportional: Math.abs(box.height - box.width * logo.naturalHeight / logo.naturalWidth) < 1,
+            };
+          })()`)
+          assert.deepEqual(rendered, { icons: [[32, 32], [180, 180]], fits: true, proportional: true })
+          assert.deepEqual(await page.cssViolations(), [])
+        }
+        assert.equal(images.size, 2)
+        await page.navigate('/#/chat')
+        await page.waitFor("document.documentElement.lang === 'en'")
+        await page.cdp.send('Page.navigate', { url: `${baseUrl}/api/auth/login?error=membership_required` })
+        await page.waitFor("document.querySelector('.alert')?.textContent.includes('not an active member')")
+        await page.clickSelector('nav a[lang=ro]')
+        await page.waitFor("document.querySelector('.alert')?.textContent.includes('nu este membru activ')")
+      })
+    }
   } finally {
     browser.cdp.close()
     try {
