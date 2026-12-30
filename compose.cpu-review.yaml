@@ -1,0 +1,52 @@
+# Not automatically loaded. Merge only after approval, using compose.yaml first.
+services:
+  app:
+    environment:
+      RAI_GATEWAY_CPU: 'true'
+      RAI_GATEWAY_ENABLE_INFERENCE: 'true'
+      RAI_DEPLOY_ALLOW_INFERENCE: ${RAI_DEPLOY_ALLOW_INFERENCE:?Explicit approval required}
+      RAI_GATEWAY_REQUIRE_RESIDENT_MODEL: 'true'
+      RAI_GATEWAY_ALLOWED_MODELS: cpu:rai-llm/rai-150m-base
+      RAI_GATEWAY_MAX_OUTPUT_TOKENS: '128'
+      RAI_GATEWAY_MAX_CONCURRENT_RUNS: '1'
+      RAI_GATEWAY_FIRST_TOKEN_TIMEOUT_MS: '60000'
+      RAI_GATEWAY_IDLE_TIMEOUT_MS: '30000'
+      RAI_GATEWAY_TOTAL_TIMEOUT_MS: '120000'
+    volumes:
+      - cpu-ipc:/ipc:ro
+    depends_on:
+      cpu:
+        condition: service_started
+  cpu:
+    build:
+      context: ./cpu
+      target: runtime
+    user: '10001:10001'
+    network_mode: none
+    read_only: true
+    restart: 'on-failure:3'
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    tmpfs: ['/tmp:size=64m,noexec,nosuid,nodev']
+    cpus: 0.50
+    mem_limit: 2304m
+    memswap_limit: 2304m
+    pids_limit: 64
+    ulimits:
+      core: 0
+    volumes:
+      - cpu-ipc:/ipc
+      - type: bind
+        source: /srv/rai-models/9f8cf0dc50568a07ee6d65f01e64c20fe9cd6a6a
+        target: /model
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ['CMD', 'python', 'service.py', 'health']
+      start_period: 90s
+      interval: 30s
+      timeout: 5s
+      retries: 3
+volumes:
+  cpu-ipc:

@@ -5,8 +5,8 @@ function main(): void {
   let config: GatewayConfig
   try {
     config = loadConfigFromEnv(process.env)
-  } catch (error) {
-    console.error(`[gateway] configuration error: ${error instanceof Error ? error.message : 'unknown error'}`)
+  } catch {
+    console.error('[gateway] invalid configuration; check deployment settings.')
     process.exitCode = 1
     return
   }
@@ -19,7 +19,7 @@ function main(): void {
   })
 
   server.listen(config.port, GATEWAY_HOST, () => {
-    const providers = config.providers.map((provider) => `${provider.id}=${provider.baseUrl}`).join(', ') || 'none'
+    const providers = config.cpuEnabled ? 'cpu' : config.providers.map((provider) => `${provider.id}=${provider.baseUrl}`).join(', ') || 'none'
     console.log(`[gateway] listening on http://127.0.0.1:${config.port}`)
     console.log(`[gateway] inference=${config.inferenceEnabled ? 'enabled' : 'disabled (default)'} providers: ${providers}`)
     console.log('[gateway] read-only endpoints: GET /api/health, GET /api/models, GET /api/settings, GET /api/benchmarks, GET /api/runs')

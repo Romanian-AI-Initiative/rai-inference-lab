@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { performance } from 'node:perf_hooks'
+import { CpuAdapter, CPU_MODEL } from './adapters/cpu.ts'
 import { createAdapters } from './adapters/registry.ts'
 import { createGitHubAuthClient, type GitHubAuthClient } from './auth/github.ts'
 import { AuthService } from './auth/service.ts'
@@ -132,10 +133,10 @@ function roundMs(value: number): number {
 
 export function createGateway(config: GatewayConfig, deps: GatewayDependencies = {}): Server {
   const adapters =
-    deps.adapters ??
+    deps.adapters ?? (config.cpuEnabled ? [new CpuAdapter()] :
     createAdapters(config.providers, {
       lmstudioReasoningOffModels: config.lmstudioReasoningOffModels,
-    })
+    }))
   const logger = deps.logger ?? ((line: string) => console.log(line))
   const now = deps.now ?? (() => performance.now())
   const authService =
@@ -246,7 +247,7 @@ export function createGateway(config: GatewayConfig, deps: GatewayDependencies =
       {
         models: results.flatMap((result) => result.models),
         providers: results.map((result) => result.provider),
-        catalogue: MODEL_CATALOGUE,
+        catalogue: results.some((r) => r.models.some((m) => m.id === `cpu:${CPU_MODEL}`)) ? [] : MODEL_CATALOGUE,
         fetchedAt: new Date().toISOString(),
       },
       cors,

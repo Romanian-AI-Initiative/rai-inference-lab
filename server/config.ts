@@ -30,6 +30,7 @@ export interface AuthConfig {
 
 export interface GatewayConfig {
   port: number
+  cpuEnabled?: boolean
   inferenceEnabled: boolean
   maxBodyBytes: number
   maxConcurrentRuns: number
@@ -374,13 +375,23 @@ export function loadConfigFromEnv(env: Record<string, string | undefined> = proc
   const publicOrigin = parsePublicOrigin(env.RAI_GATEWAY_PUBLIC_ORIGIN)
   const authMode = parseAuthMode(env.RAI_AUTH_MODE)
   const auth = parseAuthConfig(env, publicOrigin, authMode)
+  const inferenceEnabled = parseBoolean(env.RAI_GATEWAY_ENABLE_INFERENCE, false, 'RAI_GATEWAY_ENABLE_INFERENCE')
+  const cpuEnabled = parseBoolean(env.RAI_GATEWAY_CPU, false, 'RAI_GATEWAY_CPU')
+  if (inferenceEnabled && publicOrigin !== null && (auth === null || env.RAI_DEPLOY_ALLOW_INFERENCE !== 'true')) {
+    throw new Error('Deployed inference requires GitHub OAuth and explicit approval.')
+  }
+  if (cpuEnabled && (!inferenceEnabled || auth === null || providers.length !== 0 || maxConcurrentRuns !== 1 ||
+    maxOutputTokens !== 128 || allowedModels?.length !== 1 || allowedModels[0] !== 'cpu:rai-llm/rai-150m-base' ||
+    !parseBoolean(env.RAI_GATEWAY_REQUIRE_RESIDENT_MODEL, false, 'RAI_GATEWAY_REQUIRE_RESIDENT_MODEL') ||
+    parseBoolean(env.RAI_GATEWAY_RECORD_RUNS, false, 'RAI_GATEWAY_RECORD_RUNS') ||
+    parseBoolean(env.RAI_GATEWAY_RECORD_PROMPTS, false, 'RAI_GATEWAY_RECORD_PROMPTS') ||
+    env.RAI_GATEWAY_ALLOWED_ORIGINS?.trim())) {
+    throw new Error('Unsafe or incomplete CPU deployment configuration.')
+  }
   return {
     port,
-    inferenceEnabled: parseBoolean(
-      env.RAI_GATEWAY_ENABLE_INFERENCE,
-      false,
-      'RAI_GATEWAY_ENABLE_INFERENCE',
-    ),
+    cpuEnabled,
+    inferenceEnabled,
     ...DEFAULT_LIMITS,
     maxConcurrentRuns,
     discoveryTimeoutMs,

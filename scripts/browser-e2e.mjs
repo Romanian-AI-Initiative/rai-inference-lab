@@ -377,9 +377,9 @@ const MOCK_CATALOGUE = [
     availability: 'catalogue-only',
     connected: false,
     provider: null,
-    revision: null,
-    contextWindow: null,
-    licence: 'unverified',
+    revision: '9f8cf0dc50568a07ee6d65f01e64c20fe9cd6a6a',
+    contextWindow: 4096,
+    licence: 'apache-2.0',
     notes:
       'Pretrained base language model for raw text completion only (not a chat or instruction-tuned assistant). Catalogue entry only: no local inference backend is connected or verified.',
   },

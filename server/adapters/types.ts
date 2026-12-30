@@ -1,7 +1,7 @@
 import type { ProviderTelemetry } from '../telemetry.ts'
 import type { ChatMessage, GenerationParams } from '../validation.ts'
 
-export type AdapterProviderId = 'ollama' | 'lmstudio'
+export type AdapterProviderId = 'ollama' | 'lmstudio' | 'cpu'
 
 export interface AdapterModelCapabilities {
   chat: boolean

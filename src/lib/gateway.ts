@@ -51,9 +51,9 @@ export interface GatewayCatalogueModel {
   availability: 'catalogue-only'
   connected: false
   provider: null
-  revision: null
-  contextWindow: null
-  licence: 'unverified'
+  revision: string | null
+  contextWindow: number | null
+  licence: 'unverified' | 'apache-2.0'
   notes: string
 }
 
@@ -258,8 +258,10 @@ function parseCatalogueModel(value: unknown): GatewayCatalogueModel | null {
   }
   if (value.modelType !== 'base' || value.instructionTuned !== false) return null
   if (value.availability !== 'catalogue-only' || value.connected !== false) return null
-  if (value.provider !== null || value.revision !== null || value.contextWindow !== null) return null
-  if (value.licence !== 'unverified') return null
+  if (value.provider !== null) return null
+  if (value.revision !== null && (typeof value.revision !== 'string' || !/^[a-f0-9]{40}$/.test(value.revision))) return null
+  if (value.contextWindow !== null && value.contextWindow !== 4096) return null
+  if (value.licence !== 'unverified' && value.licence !== 'apache-2.0') return null
   const capabilities = isRecord(value.capabilities) ? value.capabilities : null
   if (
     capabilities === null ||
@@ -278,9 +280,9 @@ function parseCatalogueModel(value: unknown): GatewayCatalogueModel | null {
     availability: 'catalogue-only',
     connected: false,
     provider: null,
-    revision: null,
-    contextWindow: null,
-    licence: 'unverified',
+    revision: value.revision,
+    contextWindow: value.contextWindow,
+    licence: value.licence,
     notes: value.notes,
   }
 }
@@ -385,9 +387,6 @@ export async function fetchGatewaySnapshot(
       checkedAt: typeof health.checkedAt === 'string' && health.checkedAt !== '' ? health.checkedAt : null,
       limits: parseGatewayLimits(health.limits),
     }
-    if (providersReachable === 0) {
-      return { ...OFFLINE_SNAPSHOT, ...base, providersReachable: 0 }
-    }
 
     let models: GatewayModel[] = []
     let modelProviders: GatewayModelProviderStatus[] = []
@@ -415,6 +414,9 @@ export async function fetchGatewaySnapshot(
       catalogue = []
     }
 
+    if (providersReachable === 0) {
+      return { ...OFFLINE_SNAPSHOT, ...base, providersReachable: 0, catalogue }
+    }
     return {
       status: 'online',
       models,

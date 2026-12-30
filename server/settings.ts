@@ -37,7 +37,11 @@ export function buildSettingsPayload(
   options: SettingsPayloadOptions = {},
 ): Record<string, unknown> {
   const healthById = new Map(health.map((entry) => [entry.id, entry]))
-  const providers = PROVIDER_ORDER.map((id) => {
+  const cpu = healthById.get('cpu')
+  const providers = config.cpuEnabled ? [{
+    id: 'cpu', label: 'Transformers CPU', envVar: 'RAI_GATEWAY_CPU', configured: true, baseUrl: null,
+    reachable: cpu?.reachable ?? false, latencyMs: cpu?.latencyMs ?? null, error: cpu?.error ?? null,
+  }] : PROVIDER_ORDER.map((id) => {
     const configured = config.providers.find((provider) => provider.id === id)
     const probe = healthById.get(id)
     return {

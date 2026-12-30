@@ -14,6 +14,8 @@ export interface ModelStateDescription {
 
 export function providerLabel(providerId: string): string {
   switch (providerId) {
+    case 'cpu':
+      return 'Transformers CPU'
     case 'ollama':
       return 'Ollama'
     case 'lmstudio':

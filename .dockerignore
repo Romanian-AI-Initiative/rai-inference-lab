@@ -21,3 +21,8 @@ tmp
 benchmarks/**/__pycache__
 playwright-report
 .DS_Store
+
+# CPU build context and weights never belong in the web image.
+cpu/
+**/*.safetensors
+**/*.onnx
