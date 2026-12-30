@@ -19,7 +19,8 @@ import {
 } from './runRecord.ts'
 import { resolveDefaultRunDataDir, RunRecordStore } from './runStore.ts'
 import { createWindowsGpuMemorySampler, type GpuMemorySampler } from './gpuMemory.ts'
-import { validateChatRequest, validateLabRequest } from './validation.ts'
+import { validateChatRequest, validateCompletionRequest, validateLabRequest, type NormalisedChatRequest } from './validation.ts'
+import { MODEL_CATALOGUE } from './modelCatalogue.ts'
 import { buildSettingsPayload } from './settings.ts'
 import {
   BenchmarkRequestError,
@@ -201,6 +202,7 @@ export function createGateway(config: GatewayConfig, deps: GatewayDependencies =
             engine: metadata.engine,
             reasoning: metadata.reasoning,
             providerVersion: metadata.providerVersion,
+            revision: typeof model.revision === 'string' && model.revision.trim() !== '' ? model.revision : null,
           }
         }),
       }
@@ -244,6 +246,7 @@ export function createGateway(config: GatewayConfig, deps: GatewayDependencies =
       {
         models: results.flatMap((result) => result.models),
         providers: results.map((result) => result.provider),
+        catalogue: MODEL_CATALOGUE,
         fetchedAt: new Date().toISOString(),
       },
       cors,
@@ -254,7 +257,7 @@ export function createGateway(config: GatewayConfig, deps: GatewayDependencies =
     req: IncomingMessage,
     res: ServerResponse,
     cors: Record<string, string>,
-    kind: 'chat' | 'lab',
+    kind: 'chat' | 'lab' | 'completion',
   ): Promise<void> {
     const contentType = req.headers['content-type']
     if (
@@ -276,17 +279,30 @@ export function createGateway(config: GatewayConfig, deps: GatewayDependencies =
     }
 
     const body = await readJsonBody(req, config.maxBodyBytes)
-    const request =
-      kind === 'chat'
+    let modelRef: string
+    let params: NormalisedChatRequest['params']
+    let messages: NormalisedChatRequest['messages'] | null = null
+    let completionPrompt: string | null = null
+    if (kind === 'completion') {
+      const request = validateCompletionRequest(body, validationLimits)
+      modelRef = request.model
+      params = request.params
+      completionPrompt = request.prompt
+    } else {
+      const request = kind === 'chat'
         ? validateChatRequest(body, validationLimits)
         : validateLabRequest(body, validationLimits)
-    if (config.allowedModels !== null && !config.allowedModels.includes(request.model)) {
+      modelRef = request.model
+      params = request.params
+      messages = request.messages
+    }
+    if (config.allowedModels !== null && !config.allowedModels.includes(modelRef)) {
       throw new GatewayError('model_not_found', 'The requested model is not available.')
     }
 
-    const separator = request.model.indexOf(':')
-    const providerId = request.model.slice(0, separator)
-    const rawModelId = request.model.slice(separator + 1)
+    const separator = modelRef.indexOf(':')
+    const providerId = modelRef.slice(0, separator)
+    const rawModelId = modelRef.slice(separator + 1)
     const adapter = adapters.find((candidate) => candidate.id === providerId)
     if (adapter === undefined) {
       throw new GatewayError('model_not_found', 'The requested model is not available.')
@@ -306,7 +322,27 @@ export function createGateway(config: GatewayConfig, deps: GatewayDependencies =
     if (discoveredModel === undefined) {
       throw new GatewayError('model_not_found', 'The requested model is not available.')
     }
+    if (kind === 'completion') {
+      if (
+        discoveredModel.capabilities.textCompletion !== true ||
+        typeof adapter.streamCompletion !== 'function'
+      ) {
+        throw new GatewayError(
+          'capability_mismatch',
+          'The requested model does not support text completion.',
+        )
+      }
+    } else if (discoveredModel.capabilities.chat !== true) {
+      throw new GatewayError(
+        'capability_mismatch',
+        'The requested model does not support chat inference.',
+      )
+    }
     const modelMetadata = normaliseModelMetadata(discoveredModel.metadata)
+    const modelRevision =
+      typeof discoveredModel.revision === 'string' && discoveredModel.revision.trim() !== ''
+        ? discoveredModel.revision
+        : null
     if (config.requireResidentModel) {
  // Fail-closed residency requirement (default off): requires structurally
  // valid provider metadata that positively identifies a matching loaded
@@ -345,7 +381,7 @@ export function createGateway(config: GatewayConfig, deps: GatewayDependencies =
       adapter.id === 'lmstudio' && config.lmstudioReasoningOffModels.includes(rawModelId)
         ? 'off'
         : 'provider-default'
-    const promptText = request.messages.map((message) => `${message.role}:${message.content}`).join('\n')
+    const promptText = completionPrompt ?? (messages ?? []).map((message) => `${message.role}:${message.content}`).join('\n')
 
     const persistRunRecord = async (input: {
       error: { code: string; message: string; retryable: boolean } | null
@@ -371,7 +407,7 @@ export function createGateway(config: GatewayConfig, deps: GatewayDependencies =
           outcome: input.outcome,
           provider: { id: adapter.id, version: modelMetadata.providerVersion },
           model: {
-            id: request.model,
+            id: modelRef,
             rawId: rawModelId,
             provider: adapter.id,
             quantisation: modelMetadata.quantisation,
@@ -382,10 +418,10 @@ export function createGateway(config: GatewayConfig, deps: GatewayDependencies =
             resident: modelMetadata.resident,
           },
           generation: {
-            temperature: request.params.temperature,
-            topP: request.params.topP,
-            maxTokens: request.params.maxTokens,
-            seed: request.params.seed ?? null,
+            temperature: params.temperature,
+            topP: params.topP,
+            maxTokens: params.maxTokens,
+            seed: params.seed ?? null,
             reasoning: reasoningMode,
           },
           limits: {
@@ -448,10 +484,16 @@ export function createGateway(config: GatewayConfig, deps: GatewayDependencies =
         controller.abort()
       }, config.firstTokenTimeoutMs)
 
-      const stream = adapter.streamChat(
-        { model: rawModelId, messages: request.messages, params: request.params },
-        { signal: controller.signal, runId },
-      )
+      const stream =
+        kind === 'completion'
+          ? adapter.streamCompletion!(
+              { model: rawModelId, prompt: completionPrompt ?? '', params },
+              { signal: controller.signal, runId },
+            )
+          : adapter.streamChat(
+              { model: rawModelId, messages: messages ?? [], params },
+              { signal: controller.signal, runId },
+            )
       iterator = stream[Symbol.asyncIterator]()
 
       const startSse = () => {
@@ -460,14 +502,15 @@ export function createGateway(config: GatewayConfig, deps: GatewayDependencies =
           runId,
           kind,
           provider: adapter.id,
-          model: request.model,
+          model: modelRef,
+          revision: modelRevision,
           startedAt: new Date().toISOString(),
  // Effective request parameters (never prompts or message content).
           params: {
-            temperature: request.params.temperature,
-            topP: request.params.topP,
-            maxTokens: request.params.maxTokens,
-            ...(request.params.seed !== undefined ? { seed: request.params.seed } : {}),
+            temperature: params.temperature,
+            topP: params.topP,
+            maxTokens: params.maxTokens,
+            ...(params.seed !== undefined ? { seed: params.seed } : {}),
           },
           reasoning: reasoningMode,
         })
@@ -615,7 +658,7 @@ export function createGateway(config: GatewayConfig, deps: GatewayDependencies =
   }
 
   const RUN_STATUSES = ['completed', 'truncated', 'incomplete', 'no-answer', 'cancelled', 'failed'] as const
-  const RUN_KINDS = ['chat', 'lab', 'benchmark'] as const
+  const RUN_KINDS = ['chat', 'lab', 'completion', 'benchmark'] as const
 
   function parseRunsQuery(req: IncomingMessage): URL {
     try {
@@ -948,6 +991,11 @@ export function createGateway(config: GatewayConfig, deps: GatewayDependencies =
       if (pathname === '/api/chat') {
         if (req.method !== 'POST') throw new GatewayError('method_not_allowed', 'Use POST for /api/chat.')
         await handleInference(req, res, cors, 'chat')
+        return
+      }
+      if (pathname === '/api/completion') {
+        if (req.method !== 'POST') throw new GatewayError('method_not_allowed', 'Use POST for /api/completion.')
+        await handleInference(req, res, cors, 'completion')
         return
       }
       if (pathname === '/api/lab/run') {

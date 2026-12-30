@@ -14,6 +14,7 @@ export const REQUEST_LIMITS = {
   defaultTemperature: 0.7,
   defaultTopP: 0.9,
   defaultMaxTokens: 1024,
+  defaultCompletionMaxNewTokens: 128,
   maxSeed: 2147483647,
 } as const
 
@@ -35,6 +36,12 @@ export interface GenerationParams {
 export interface NormalisedChatRequest {
   model: string
   messages: ChatMessage[]
+  params: GenerationParams
+}
+
+export interface NormalisedCompletionRequest {
+  model: string
+  prompt: string
   params: GenerationParams
 }
 
@@ -218,4 +225,115 @@ export function validateLabRequest(input: unknown, limits: ValidationLimits = {}
   const params = validateParams(input.params, limits)
 
   return { model, messages: [{ role: 'user', content: prompt }], params }
+}
+
+
+const COMPLETION_KEYS = new Set(['model', 'prompt', 'parameters'])
+const COMPLETION_PARAMETER_KEYS = new Set(['max_new_tokens', 'temperature', 'top_p', 'seed'])
+
+/**
+ * Validates a raw base-model text-completion request.
+ *
+ * Canonical schema:
+ *   { model, prompt, parameters?: { max_new_tokens, temperature, top_p, seed } }
+ *
+ * The prompt is preserved byte-for-byte (including leading/trailing
+ * whitespace) because whitespace is part of a completion prefix; it is only
+ * required to be non-empty after trim. The prompt is never converted into
+ * chat messages and no system instruction is injected.
+ */
+export function validateCompletionRequest(
+  input: unknown,
+  limits: ValidationLimits = {},
+): NormalisedCompletionRequest {
+  if (!isPlainObject(input)) fail('Request body must be a JSON object.')
+  for (const key of Object.keys(input)) {
+    if (!COMPLETION_KEYS.has(key)) fail(`Unknown field: ${key}.`)
+  }
+
+  const model = validateModelRef(input.model)
+  const prompt = input.prompt
+  if (
+    typeof prompt !== 'string' ||
+    prompt.trim() === '' ||
+    prompt.length > REQUEST_LIMITS.maxMessageChars
+  ) {
+    fail(`prompt must be a non-empty string of at most ${REQUEST_LIMITS.maxMessageChars} characters.`)
+  }
+
+  let parametersInput: Record<string, unknown> = {}
+  if (input.parameters !== undefined) {
+    if (!isPlainObject(input.parameters)) fail('parameters must be an object.')
+    for (const key of Object.keys(input.parameters)) {
+      if (!COMPLETION_PARAMETER_KEYS.has(key)) fail(`Unknown parameters field: ${key}.`)
+    }
+    parametersInput = input.parameters
+  }
+
+  const temperature = parametersInput.temperature ?? REQUEST_LIMITS.defaultTemperature
+  if (
+    typeof temperature !== 'number' ||
+    !Number.isFinite(temperature) ||
+    temperature < REQUEST_LIMITS.minTemperature ||
+    temperature > REQUEST_LIMITS.maxTemperature
+  ) {
+    fail(
+      `parameters.temperature must be a finite number between ${REQUEST_LIMITS.minTemperature} and ${REQUEST_LIMITS.maxTemperature}.`,
+    )
+  }
+
+  const topP = parametersInput.top_p ?? REQUEST_LIMITS.defaultTopP
+  if (
+    typeof topP !== 'number' ||
+    !Number.isFinite(topP) ||
+    topP < REQUEST_LIMITS.minTopP ||
+    topP > REQUEST_LIMITS.maxTopP
+  ) {
+    fail(
+      `parameters.top_p must be a finite number between ${REQUEST_LIMITS.minTopP} and ${REQUEST_LIMITS.maxTopP}.`,
+    )
+  }
+
+  const maxAllowedTokens = Math.min(
+    REQUEST_LIMITS.maxMaxTokens,
+    limits.maxOutputTokens ?? REQUEST_LIMITS.maxMaxTokens,
+  )
+  let maxNewTokens: number
+  if (parametersInput.max_new_tokens === undefined) {
+    maxNewTokens = Math.min(
+      REQUEST_LIMITS.defaultCompletionMaxNewTokens,
+      maxAllowedTokens,
+    )
+  } else {
+    const candidate = parametersInput.max_new_tokens
+    if (
+      typeof candidate !== 'number' ||
+      !Number.isInteger(candidate) ||
+      candidate < 1 ||
+      candidate > maxAllowedTokens
+    ) {
+      fail(`parameters.max_new_tokens must be an integer between 1 and ${maxAllowedTokens}.`)
+    }
+    maxNewTokens = candidate
+  }
+
+  let seed: number | undefined
+  if (parametersInput.seed !== undefined) {
+    const candidate = parametersInput.seed
+    if (
+      typeof candidate !== 'number' ||
+      !Number.isInteger(candidate) ||
+      candidate < 0 ||
+      candidate > REQUEST_LIMITS.maxSeed
+    ) {
+      fail(`parameters.seed must be an integer between 0 and ${REQUEST_LIMITS.maxSeed}.`)
+    }
+    seed = candidate
+  }
+
+  const params: GenerationParams =
+    seed === undefined
+      ? { temperature, topP, maxTokens: maxNewTokens }
+      : { temperature, topP, maxTokens: maxNewTokens, seed }
+  return { model, prompt, params }
 }

@@ -7,6 +7,7 @@ export type GatewayErrorCode =
   | 'unauthenticated'
   | 'membership_required'
   | 'auth_unavailable'
+  | 'capability_mismatch'
   | 'csrf_invalid'
   | 'method_not_allowed'
   | 'not_found'
@@ -34,6 +35,7 @@ const STATUS_BY_CODE: Record<GatewayErrorCode, number> = {
   unauthenticated: 401,
   membership_required: 403,
   auth_unavailable: 503,
+  capability_mismatch: 400,
   csrf_invalid: 403,
   method_not_allowed: 405,
   not_found: 404,

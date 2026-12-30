@@ -105,7 +105,7 @@ test('local origin validator preserves the explicit localhost/127.0.0.1 origin p
 
 test('gateway request target validator allows only the contract API paths and verified document origins', () => {
   const loopbackOrigin = { documentOrigin: 'http://127.0.0.1:4173' }
-  for (const target of ['/api/chat', '/api/lab/run']) {
+  for (const target of ['/api/chat', '/api/completion', '/api/lab/run']) {
     assert.deepEqual(validateGatewayRequestTarget(target, GATEWAY_STREAM_PATHS, loopbackOrigin), {
       ok: true,
       target: `http://127.0.0.1:4173${target}`,
@@ -134,7 +134,7 @@ test('gateway request target validator allows only the contract API paths and ve
   ]) {
     assert.equal(validateGatewayRequestTarget(target, GATEWAY_STREAM_PATHS, loopbackOrigin).ok, false, target)
   }
-  assert.deepEqual([...GATEWAY_STREAM_PATHS], ['/api/chat', '/api/lab/run'])
+  assert.deepEqual([...GATEWAY_STREAM_PATHS], ['/api/chat', '/api/completion', '/api/lab/run'])
 })
 
 test('Effective browser document origin must be loopback and is validated before relative requests', () => {

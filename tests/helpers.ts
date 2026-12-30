@@ -91,6 +91,7 @@ export function sendJsonMock(res: ServerResponse, status: number, payload: unkno
 export interface MockProviderState {
   requests: string[]
   chatRequests: Array<Record<string, unknown>>
+  completionRequests: Array<Record<string, unknown>>
   abortedCount: number
 }
 
@@ -111,6 +112,7 @@ export type ChatOverride = (
 export interface MockOllamaOptions {
   models?: string[]
   chat?: ChatOverride
+  completion?: ChatOverride
  /** Tag detail/capability fixtures keyed by model name (read-only metadata). */
   tags?: Record<string, { digest?: string | null; details?: Record<string, unknown>; capabilities?: string[] }>
  /** When set, GET /api/tags returns this raw JSON payload (malformed/duplicate tests). */
@@ -130,7 +132,7 @@ export interface MockOllamaOptions {
 }
 
 export async function startOllamaMock(options: MockOllamaOptions = {}): Promise<MockProvider> {
-  const state: MockProviderState = { requests: [], chatRequests: [], abortedCount: 0 }
+  const state: MockProviderState = { requests: [], chatRequests: [], completionRequests: [], abortedCount: 0 }
   const models = options.models ?? ['mock-chat:latest', 'mock-small:1b']
   const server = await startMockServer((req, res, body) => {
     const path = (req.url ?? '').split('?')[0]
@@ -190,6 +192,29 @@ export async function startOllamaMock(options: MockOllamaOptions = {}): Promise<
       })
       return
     }
+    if (req.method === 'POST' && path === '/api/generate') {
+      state.completionRequests.push(JSON.parse(body) as Record<string, unknown>)
+      res.on('close', () => {
+        if (!res.writableEnded) state.abortedCount += 1
+      })
+      if (options.completion !== undefined) {
+        void options.completion(req, res, body, state)
+        return
+      }
+      res.writeHead(200, { 'Content-Type': 'application/x-ndjson' })
+      res.write('{"response":" continue ","done":false}\n')
+      res.write('{"response":"from mock","done":false}\n')
+      res.end(
+        `${JSON.stringify({
+          response: '',
+          done: true,
+          done_reason: 'stop',
+          eval_count: 9,
+          eval_duration: 1_500_000_000,
+        })}\n`,
+      )
+      return
+    }
     if (req.method === 'POST' && path === '/api/chat') {
       state.chatRequests.push(JSON.parse(body) as Record<string, unknown>)
       res.on('close', () => {
@@ -223,6 +248,7 @@ export interface MockOpenAiOptions {
  /** Raw 200 JSON text for GET /v1/models (duplicate-key/precision tests). */
   modelsRawText?: string | Buffer
   chat?: ChatOverride
+  completion?: ChatOverride
  /** LM Studio REST v0 /api/v0/models data entries (omit to serve 404). */
   v0Models?: unknown[]
  /** Raw 200 JSON text for GET /api/v0/models (duplicate-key/precision tests). */
@@ -240,7 +266,7 @@ export interface MockOpenAiOptions {
 }
 
 export async function startOpenAiMock(options: MockOpenAiOptions = {}): Promise<MockProvider> {
-  const state: MockProviderState = { requests: [], chatRequests: [], abortedCount: 0 }
+  const state: MockProviderState = { requests: [], chatRequests: [], completionRequests: [], abortedCount: 0 }
   const models = options.models ?? ['mock-openai']
   const server = await startMockServer((req, res, body) => {
     const path = (req.url ?? '').split('?')[0]
@@ -296,6 +322,22 @@ export async function startOpenAiMock(options: MockOpenAiOptions = {}): Promise<
         return
       }
       sendJsonMock(res, 200, { models: options.v1Models })
+      return
+    }
+    if (req.method === 'POST' && path === '/v1/completions') {
+      state.completionRequests.push(JSON.parse(body) as Record<string, unknown>)
+      res.on('close', () => {
+        if (!res.writableEnded) state.abortedCount += 1
+      })
+      if (options.completion !== undefined) {
+        void options.completion(req, res, body, state)
+        return
+      }
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+      res.write('data: {"choices":[{"text":" continues ","finish_reason":null}]}\n\n')
+      res.write('data: {"choices":[{"text":"from mock","finish_reason":"stop"}]}\n\n')
+      res.write('data: {"choices":[],"usage":{"completion_tokens":5}}\n\n')
+      res.end('data: [DONE]\n\n')
       return
     }
     if (req.method === 'POST' && path === '/v1/chat/completions') {
@@ -370,6 +412,30 @@ export function postChat(
     headers: { 'Content-Type': 'application/json', ...headers },
     body: typeof payload === 'string' ? payload : JSON.stringify(payload),
   })
+}
+
+export function postCompletion(
+  baseUrl: string,
+  payload: unknown,
+  headers: Record<string, string> = {},
+): Promise<Response> {
+  return fetch(`${baseUrl}/api/completion`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...headers },
+    body: typeof payload === 'string' ? payload : JSON.stringify(payload),
+  })
+}
+
+export function basicCompletionBody(
+  model = 'ollama:mock-chat:latest',
+  extra: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return {
+    model,
+    prompt: 'Inteligența artificială poate ajuta societatea prin ',
+    parameters: { max_new_tokens: 16, temperature: 0.5, top_p: 0.8 },
+    ...extra,
+  }
 }
 
 export function basicChatBody(

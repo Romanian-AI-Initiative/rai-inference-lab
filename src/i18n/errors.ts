@@ -9,6 +9,7 @@ const errors = new Map<string, string>([
   ['The gateway is busy.', 'Serverul local este ocupat.'],
   ['The model was not found.', 'Modelul nu a fost găsit.'],
   ['The gateway could not confirm model residency.', 'Serverul local nu a putut confirma că modelul este încărcat în memorie.'],
+  ['The selected model does not support this task.', 'Modelul selectat nu acceptă această sarcină.'],
   ['The destination was blocked.', 'Destinația a fost blocată.'],
   ['The gateway blocked a redirect.', 'Serverul local a blocat o redirecționare.'],
   ['The configured provider is unreachable.', 'Furnizorul configurat nu răspunde.'],

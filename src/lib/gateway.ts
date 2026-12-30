@@ -7,6 +7,7 @@ import {
 
 export interface GatewayModelCapabilities {
   chat: boolean
+  textCompletion: boolean
   streaming: boolean
   vision: boolean | null
   tools: boolean | null
@@ -32,6 +33,28 @@ export interface GatewayModel {
   engine?: string | null
   reasoning?: GatewayModelReasoning | null
   providerVersion?: string | null
+  revision?: string | null
+}
+
+export interface GatewayCatalogueModelCapabilities {
+  chat: boolean
+  textCompletion: boolean
+}
+
+export interface GatewayCatalogueModel {
+  id: string
+  label: string
+  publisher: string
+  modelType: 'base'
+  instructionTuned: false
+  capabilities: GatewayCatalogueModelCapabilities
+  availability: 'catalogue-only'
+  connected: false
+  provider: null
+  revision: null
+  contextWindow: null
+  licence: 'unverified'
+  notes: string
 }
 
 export interface GatewayLimits {
@@ -64,6 +87,7 @@ export interface GatewaySnapshot {
   requireResidentModel: boolean
   providers: GatewayProviderStatus[]
   modelProviders: GatewayModelProviderStatus[]
+  catalogue: GatewayCatalogueModel[]
   checkedAt: string | null
 }
 
@@ -83,6 +107,7 @@ export const OFFLINE_SNAPSHOT: GatewaySnapshot = {
   requireResidentModel: false,
   providers: [],
   modelProviders: [],
+  catalogue: [],
   checkedAt: null,
 }
 
@@ -199,6 +224,8 @@ export function parseGatewayModel(value: unknown): GatewayModel | null {
     provider: value.provider,
     capabilities: {
       chat: capabilities.chat !== false,
+      // Capability must be explicitly advertised; legacy gateways never imply it.
+      textCompletion: capabilities.textCompletion === true,
       streaming: capabilities.streaming !== false,
       vision: typeof capabilities.vision === 'boolean' ? capabilities.vision : null,
       tools: typeof capabilities.tools === 'boolean' ? capabilities.tools : null,
@@ -215,6 +242,46 @@ export function parseGatewayModel(value: unknown): GatewayModel | null {
     engine: typeof value.engine === 'string' && value.engine !== '' ? value.engine : null,
     reasoning: parseModelReasoning(value.reasoning),
     providerVersion: typeof value.providerVersion === 'string' && value.providerVersion !== '' ? value.providerVersion : null,
+    revision: typeof value.revision === 'string' && value.revision !== '' ? value.revision : null,
+  }
+}
+
+function parseCatalogueModel(value: unknown): GatewayCatalogueModel | null {
+  if (!isRecord(value)) return null
+  if (
+    typeof value.id !== 'string' ||
+    typeof value.label !== 'string' ||
+    typeof value.publisher !== 'string' ||
+    typeof value.notes !== 'string'
+  ) {
+    return null
+  }
+  if (value.modelType !== 'base' || value.instructionTuned !== false) return null
+  if (value.availability !== 'catalogue-only' || value.connected !== false) return null
+  if (value.provider !== null || value.revision !== null || value.contextWindow !== null) return null
+  if (value.licence !== 'unverified') return null
+  const capabilities = isRecord(value.capabilities) ? value.capabilities : null
+  if (
+    capabilities === null ||
+    typeof capabilities.chat !== 'boolean' ||
+    typeof capabilities.textCompletion !== 'boolean'
+  ) {
+    return null
+  }
+  return {
+    id: value.id,
+    label: value.label,
+    publisher: value.publisher,
+    modelType: 'base',
+    instructionTuned: false,
+    capabilities: { chat: capabilities.chat, textCompletion: capabilities.textCompletion },
+    availability: 'catalogue-only',
+    connected: false,
+    provider: null,
+    revision: null,
+    contextWindow: null,
+    licence: 'unverified',
+    notes: value.notes,
   }
 }
 
@@ -324,6 +391,7 @@ export async function fetchGatewaySnapshot(
 
     let models: GatewayModel[] = []
     let modelProviders: GatewayModelProviderStatus[] = []
+    let catalogue: GatewayCatalogueModel[] = []
     try {
       const payload = await fetchJson('/api/models', signal, timeoutMs)
       if (isRecord(payload) && Array.isArray(payload.models)) {
@@ -336,9 +404,15 @@ export async function fetchGatewaySnapshot(
           .map(parseGatewayModelProviderStatus)
           .filter((provider): provider is GatewayModelProviderStatus => provider !== null)
       }
+      if (isRecord(payload) && Array.isArray(payload.catalogue)) {
+        catalogue = payload.catalogue
+          .map(parseCatalogueModel)
+          .filter((model): model is GatewayCatalogueModel => model !== null)
+      }
     } catch {
       models = []
       modelProviders = []
+      catalogue = []
     }
 
     return {
@@ -347,6 +421,7 @@ export async function fetchGatewaySnapshot(
       ...base,
       providersReachable,
       modelProviders,
+      catalogue,
     }
   } catch {
     return { ...OFFLINE_SNAPSHOT }
@@ -373,4 +448,24 @@ export function findEligibleModel(
 ): GatewayModel | undefined {
   const match = models.find((model) => model.id === selectedModelId)
   return isEligibleModel(match) ? match : undefined
+}
+
+/** Completion eligibility is strictly task/capability based and never implies chat capability. */
+export function isCompletionEligibleModel(
+  model: GatewayModel | null | undefined,
+): model is GatewayModel {
+  return (
+    model !== undefined &&
+    model !== null &&
+    model.capabilities.textCompletion === true &&
+    model.capabilities.streaming === true
+  )
+}
+
+export function findCompletionEligibleModel(
+  models: GatewayModel[],
+  selectedModelId: string,
+): GatewayModel | undefined {
+  const match = models.find((model) => model.id === selectedModelId)
+  return isCompletionEligibleModel(match) ? match : undefined
 }

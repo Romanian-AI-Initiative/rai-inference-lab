@@ -7,6 +7,7 @@ const messages: Record<string, string> = {
   overloaded: 'The gateway is busy.',
   model_not_found: 'The model was not found.',
   model_not_ready: 'The gateway could not confirm model residency.',
+  capability_mismatch: 'The selected model does not support this task.',
   blocked_destination: 'The destination was blocked.',
   redirect_blocked: 'The gateway blocked a redirect.',
   backend_unreachable: 'The configured provider is unreachable.',

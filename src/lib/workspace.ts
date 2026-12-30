@@ -1,5 +1,6 @@
 export type WorkspaceMode =
   | 'chat'
+  | 'completion'
   | 'lab'
   | 'benchmark'
   | 'results'
@@ -15,6 +16,7 @@ export interface WorkspaceDefinition {
 
 export const WORKSPACES: Record<WorkspaceMode, WorkspaceDefinition> = {
   chat: { label: 'AI Chat', hash: '#/chat', group: 'workspace' },
+  completion: { label: 'Text Completion', hash: '#/completion', group: 'workspace' },
   lab: { label: 'Advanced Lab', hash: '#/lab', group: 'workspace' },
   benchmark: { label: 'Benchmark Engine', hash: '#/benchmark', group: 'workspace' },
   results: { label: 'Results', hash: '#/results', group: 'workspace' },
@@ -25,6 +27,7 @@ export const WORKSPACES: Record<WorkspaceMode, WorkspaceDefinition> = {
 
 const MODE_BY_NAME: Record<string, WorkspaceMode> = {
   chat: 'chat',
+  completion: 'completion',
   lab: 'lab',
   benchmark: 'benchmark',
   results: 'results',

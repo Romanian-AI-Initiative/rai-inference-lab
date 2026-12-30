@@ -14,7 +14,7 @@ const labels = new Map([
   ['gatewayVersion', 'Versiunea serverului'],
   ['stop', 'finalizare'], ['length', 'limită de lungime'], ['content_filter', 'filtru de conținut'],
   ['tool_calls', 'apeluri de instrumente'], ['other', 'alt motiv'], ['unknown', 'necunoscut'],
-  ['chat', 'Conversație'], ['lab', 'Laborator'], ['benchmark', 'Test comparativ'],
+  ['chat', 'Conversație'], ['lab', 'Laborator'], ['completion', 'Completare text'], ['benchmark', 'Test comparativ'],
   ['GPU adapter memory sampling is disabled or unavailable.', 'Monitorizarea memoriei plăcii video este dezactivată sau indisponibilă.'],
   ['Whole-adapter dedicated GPU memory observed on Windows via system performance counters; includes all GPU consumers and is not model-specific VRAM.',
     'Memoria dedicată a întregii plăci video, măsurată prin contoarele de performanță Windows. Include toate procesele care folosesc GPU-ul, nu doar memoria video a modelului.'],

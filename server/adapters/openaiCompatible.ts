@@ -15,6 +15,7 @@ import {
 import { isPositiveContextInteger } from './strictJson.ts'
 import type {
   AdapterChatRequest,
+  AdapterCompletionRequest,
   AdapterContext,
   AdapterFinishReason,
   AdapterModelInfo,
@@ -461,6 +462,74 @@ export function parseOpenAiSseBlock(block: string, state: OpenAiStreamState): Ad
   return events
 }
 
+/**
+ * Maps one SSE block from an OpenAI-compatible /v1/completions stream.
+ * Only fields actually present in the provider payload are recorded; raw text
+ * continuations are carried in choices[0].text and never as chat messages.
+ */
+export function parseOpenAiCompletionSseBlock(
+  block: string,
+  state: OpenAiStreamState,
+): AdapterStreamEvent[] {
+  const events: AdapterStreamEvent[] = []
+  const dataLines: string[] = []
+  for (const rawLine of block.split('\n')) {
+    const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine
+    if (line.startsWith('data:')) dataLines.push(line.slice(5).replace(/^ /, ''))
+  }
+  if (dataLines.length === 0) return events
+  const payload = dataLines.join('\n').trim()
+  if (payload === '') return events
+
+  if (payload === '[DONE]') {
+    state.sawDone = true
+    events.push({
+      type: 'done',
+      finishReason: state.finishReason ?? 'other',
+      providerTelemetry: openAiProviderTelemetry(state),
+    })
+    return events
+  }
+
+  const parsed = parseStreamFrame(payload)
+  if (parsed.error !== undefined && parsed.error !== null) {
+    throw new GatewayError('upstream_http_error', 'Provider reported an error during generation.')
+  }
+
+  const choices = parsed.choices
+  if (Array.isArray(choices) && choices.length > 0 && isRecord(choices[0])) {
+    const choice = choices[0]
+    if (typeof choice.text === 'string' && choice.text.length > 0) {
+      state.contentStarted = true
+      events.push({ type: 'delta', text: choice.text })
+    }
+    if (typeof choice.finish_reason === 'string' && choice.finish_reason !== '') {
+      const reason = mapOpenAiFinishReason(choice.finish_reason)
+      state.finishReason = state.finishReason && state.finishReason !== reason ? 'other' : reason
+    }
+  }
+
+  if (isRecord(parsed.usage)) {
+    const completionTokens = parsed.usage.completion_tokens
+    if (typeof completionTokens === 'number' && Number.isFinite(completionTokens)) {
+      state.usageOutputTokens = completionTokens
+    }
+  }
+
+  if (isRecord(parsed.timings)) {
+    const predictedPerSecond = parsed.timings.predicted_per_second
+    const predictedN = parsed.timings.predicted_n
+    if (typeof predictedPerSecond === 'number' && Number.isFinite(predictedPerSecond)) {
+      state.timingTokensPerSecond = predictedPerSecond
+    }
+    if (typeof predictedN === 'number' && Number.isFinite(predictedN)) {
+      state.timingOutputTokens = predictedN
+    }
+  }
+
+  return events
+}
+
 export class OpenAiCompatibleAdapter implements InferenceAdapter {
   readonly id = 'lmstudio' as const
   readonly label = 'LM Studio (OpenAI-compatible)'
@@ -619,6 +688,90 @@ export class OpenAiCompatibleAdapter implements InferenceAdapter {
             state.reasoningActive = false
             yield { type: 'reasoning', active: false }
           }
+          yield {
+            type: 'done',
+            finishReason: state.finishReason,
+            providerTelemetry: openAiProviderTelemetry(state),
+          }
+        } else {
+          throw new GatewayError('upstream_disconnected', 'Provider stream ended before completion.', {
+            retryable: true,
+          })
+        }
+      }
+    } catch (error) {
+      if (error instanceof GatewayError) throw error
+      if (isAbortError(error)) throw error
+      throw new GatewayError('upstream_disconnected', 'Provider stream was interrupted.', {
+        retryable: true,
+      })
+    } finally {
+      try {
+        await reader.cancel()
+      } catch {
+ /* stream already closed */
+      }
+    }
+  }
+
+  async *streamCompletion(
+    request: AdapterCompletionRequest,
+    context: AdapterContext,
+  ): AsyncIterable<AdapterStreamEvent> {
+    const body: Record<string, unknown> = {
+      model: request.model,
+      prompt: request.prompt,
+      stream: true,
+      stream_options: { include_usage: true },
+      temperature: request.params.temperature,
+      top_p: request.params.topP,
+      max_tokens: request.params.maxTokens,
+    }
+    if (request.params.seed !== undefined) {
+      body.seed = request.params.seed
+    }
+    const response = await fetchChecked(`${this.baseUrl}/completions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+      body: JSON.stringify(body),
+      signal: context.signal,
+    })
+    const reader = response.body?.getReader()
+    if (!reader) {
+      throw new GatewayError('malformed_response', 'Provider returned no response body.')
+    }
+
+    const state = createOpenAiStreamState()
+    const decoder = new TextDecoder('utf-8', { fatal: true })
+    let buffer = ''
+    let doneEmitted = false
+
+    const consume = (block: string): AdapterStreamEvent[] => {
+      const events = parseOpenAiCompletionSseBlock(block, state)
+      if (events.some((event) => event.type === 'done')) doneEmitted = true
+      return events
+    }
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n')
+        let separator = buffer.indexOf('\n\n')
+        while (separator !== -1) {
+          const block = buffer.slice(0, separator)
+          buffer = buffer.slice(separator + 2)
+          for (const event of consume(block)) yield event
+          if (state.sawDone) return
+          separator = buffer.indexOf('\n\n')
+        }
+      }
+      buffer += decoder.decode().replace(/\r\n/g, '\n')
+      if (buffer.trim() !== '') {
+        for (const event of consume(buffer)) yield event
+      }
+      if (!doneEmitted) {
+        if (state.finishReason !== null) {
           yield {
             type: 'done',
             finishReason: state.finishReason,

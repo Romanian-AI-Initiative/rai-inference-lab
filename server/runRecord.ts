@@ -5,7 +5,7 @@ import type { TelemetryBundle } from './telemetry.ts'
 
 export const RUN_RECORD_SCHEMA_VERSION = 1 as const
 
-export type RunRecordKind = 'chat' | 'lab' | 'benchmark'
+export type RunRecordKind = 'chat' | 'lab' | 'completion' | 'benchmark'
 export type RunRecordStatus =
   | 'completed'
   | 'truncated'
@@ -100,7 +100,7 @@ const RUN_STATUSES: readonly RunRecordStatus[] = [
   'cancelled',
   'failed',
 ]
-const RUN_KINDS: readonly RunRecordKind[] = ['chat', 'lab', 'benchmark']
+const RUN_KINDS: readonly RunRecordKind[] = ['chat', 'lab', 'completion', 'benchmark']
 const FINISH_REASONS = ['stop', 'length', 'content_filter', 'tool_calls', 'other']
 
 export function sha256Hex(value: string): string {

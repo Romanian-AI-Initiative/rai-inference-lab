@@ -3,16 +3,25 @@ import styles from './App.module.css'
 import { AdvancedLab } from './components/AdvancedLab'
 import { BenchmarkWorkspace } from './components/BenchmarkWorkspace'
 import { ChatWorkspace } from './components/ChatWorkspace'
+import { CompletionWorkspace } from './components/CompletionWorkspace'
 import { ModelLibrary } from './components/ModelLibrary'
 import { ReportsWorkspace } from './components/ReportsWorkspace'
 import { ResultsWorkspace } from './components/ResultsWorkspace'
 import { SettingsWorkspace } from './components/SettingsWorkspace'
 import { Sidebar } from './components/Sidebar'
 import { TopHeader } from './components/TopHeader'
-import { findEligibleModel, resolveLabMaxTokensValue, resolveLabTokenLimits } from './lib/gateway'
+import { findCompletionEligibleModel, findEligibleModel, isCompletionEligibleModel, resolveLabMaxTokensValue, resolveLabTokenLimits } from './lib/gateway'
 import { DEFAULT_LAB_PARAMS, type LabParams } from './lib/lab'
+import {
+  DEFAULT_COMPLETION_PARAMS,
+  completionMaxNewTokensLimit,
+  completionParamsAreDefault,
+  parseCompletionSeed,
+  type CompletionParams,
+} from './lib/completion'
 import { resolveTokenPresets } from './lib/tokenPresets'
 import { useChatSession } from './lib/useChatSession'
+import { useCompletionRun } from './lib/useCompletionRun'
 import { useGatewayConnection } from './lib/useGatewayConnection'
 import { useHashWorkspace } from './lib/useHashWorkspace'
 import { useLabRun } from './lib/useLabRun'
@@ -26,6 +35,7 @@ function App() {
   const gateway = useGatewayConnection()
   const chatSession = useChatSession()
   const labRun = useLabRun()
+  const completionRun = useCompletionRun()
   const gatewayOnline = gateway.status === 'online'
   const runHistory = useRunHistory(mode === 'results' || mode === 'reports', gatewayOnline)
 
@@ -34,6 +44,9 @@ function App() {
   const [labMaxTokensTouched, setLabMaxTokensTouched] = useState(false)
   const [labPrompt, setLabPrompt] = useState('')
   const [selectedModel, setSelectedModel] = useState('')
+  const [completionDraft, setCompletionDraft] = useState('')
+  const [completionParams, setCompletionParams] = useState<CompletionParams>(DEFAULT_COMPLETION_PARAMS)
+  const [selectedCompletionModel, setSelectedCompletionModel] = useState('')
 
  // Derived, not synchronised: if the chosen model disappears, fall back to the
  // first discovered model without a state-updating effect.
@@ -42,17 +55,41 @@ function App() {
     : (gateway.models[0]?.id ?? '')
   const selectedModelInfo = findEligibleModel(gateway.models, effectiveSelectedModel)
 
+  const effectiveCompletionModel = gateway.models.some(
+    (model) => model.id === selectedCompletionModel && isCompletionEligibleModel(model),
+  )
+    ? selectedCompletionModel
+    : (gateway.models.find(isCompletionEligibleModel)?.id ?? '')
+  const selectedCompletionInfo = findCompletionEligibleModel(
+    gateway.models,
+    effectiveCompletionModel,
+  )
+
  // Approval gate: authorisation is server-derived only. inferenceEnabled comes
  // exclusively from the gateway's /api/health response — never from URL
  // parameters, local storage or any other client-controlled value.
   const executionAllowed =
     gatewayOnline && gateway.inferenceEnabled && selectedModelInfo !== undefined
+  const completionExecutionAllowed =
+    gatewayOnline && gateway.inferenceEnabled && selectedCompletionInfo !== undefined
 
  // Server-authoritative limits (from /api/health) clamp the Advanced Lab
  // token slider and default. When the gateway is offline or predates limits,
  // the approved client defaults remain in effect.
   const labTokenLimits = resolveLabTokenLimits(gateway.limits)
   const tokenPresets = resolveTokenPresets(gateway.limits, selectedModelInfo, language)
+  const completionTokenPresets = resolveTokenPresets(
+    gateway.limits,
+    selectedCompletionInfo,
+    language,
+  )
+  const completionLimit = completionMaxNewTokensLimit(gateway.limits)
+  const effectiveCompletionParams: CompletionParams = {
+    ...completionParams,
+    maxNewTokens: Math.min(Math.max(1, completionParams.maxNewTokens), completionLimit),
+  }
+  const completionSeedParsed = parseCompletionSeed(completionParams.seed)
+  const completionSeedInvalid = completionSeedParsed === null
   const effectiveLabParams: LabParams = {
     ...labParams,
     maxTokens: resolveLabMaxTokensValue(
@@ -106,6 +143,30 @@ function App() {
     labRun.run({ model: selectedModelInfo.id, prompt: promptText, params: effectiveLabParams })
   }
 
+  const handleCompletionParamChange = (
+    key: 'temperature' | 'topP' | 'maxNewTokens',
+    value: number,
+  ) => {
+    setCompletionParams((current) => ({ ...current, [key]: value }))
+  }
+
+  const handleCompletionRun = () => {
+    if (
+      !completionExecutionAllowed ||
+      completionRun.status === 'streaming' ||
+      selectedCompletionInfo === undefined ||
+      completionSeedInvalid
+    ) {
+      return
+    }
+    if (completionDraft.trim() === '') return
+    completionRun.run({
+      model: selectedCompletionInfo.id,
+      prompt: completionDraft,
+      params: effectiveCompletionParams,
+    })
+  }
+
   let workspace: ReactNode
   switch (mode) {
     case 'chat':
@@ -124,6 +185,36 @@ function App() {
           onSend={handleSend}
           onStop={chatSession.stop}
           onClearConversation={chatSession.clear}
+        />
+      )
+      break
+    case 'completion':
+      workspace = (
+        <CompletionWorkspace
+          params={effectiveCompletionParams}
+          maxNewTokensLimit={completionLimit}
+          tokenPresets={completionTokenPresets}
+          paramsAreDefault={completionParamsAreDefault(completionParams)}
+          seedInvalid={completionSeedInvalid}
+          prompt={completionDraft}
+          onParamChange={handleCompletionParamChange}
+          onSeedChange={(value) =>
+            setCompletionParams((current) => ({ ...current, seed: value }))
+          }
+          onResetParams={() => setCompletionParams(DEFAULT_COMPLETION_PARAMS)}
+          onPromptChange={setCompletionDraft}
+          onClearPrompt={() => setCompletionDraft('')}
+          gatewayOnline={gatewayOnline}
+          inferenceEnabled={gateway.inferenceEnabled}
+          executionAllowed={completionExecutionAllowed}
+          models={gateway.models}
+          selectedModel={effectiveCompletionModel}
+          onSelectedModelChange={setSelectedCompletionModel}
+          catalogue={gateway.catalogue}
+          completionRun={completionRun}
+          onRun={handleCompletionRun}
+          onStop={completionRun.stop}
+          onClearResult={completionRun.clear}
         />
       )
       break
@@ -167,6 +258,7 @@ function App() {
           selectedModel={effectiveSelectedModel}
           onSelectModel={setSelectedModel}
           onRefresh={gateway.refresh}
+          catalogue={gateway.catalogue}
         />
       )
       break

@@ -1,15 +1,15 @@
 # RAI Inference Lab
 
-RAI Inference Lab is a local-first interface for Romanian and English AI chat, advanced inference controls, model discovery, evaluation and browser-local evidence reports. It combines a React, TypeScript and Vite front end with a small, loopback-only Node.js gateway that talks to local model providers such as LM Studio and Ollama.
+RAI Inference Lab is a local-first interface for Romanian and English AI chat, base-model text completion, advanced inference controls, model discovery, evaluation and browser-local evidence reports. It combines a React, TypeScript and Vite front end with a small, loopback-only Node.js gateway that talks to local model providers such as LM Studio and Ollama.
 
 > **Attribution:** Originally created by Andrei Cosma as an independent contribution to the Romanian AI Initiative (RAI).
 
-> **Project status:** This repository is a local research and engineering preview. Live inference is disabled by default and must be explicitly enabled by the operator on their own machine. This repository does not provide a public inference service, hosted API or cloud infrastructure; an optional, inference-disabled Coolify container deployment recipe is included for founder review only (not deployed) — see [DEPLOYMENT.md](DEPLOYMENT.md). **Rai-150M-Base integration is planned and is not implemented in this release** — see [LIMITATIONS.md](LIMITATIONS.md).
+> **Project status:** This repository is a local research and engineering preview. Live inference is disabled by default and must be explicitly enabled by the operator on their own machine. This repository does not provide a public inference service, hosted API or cloud infrastructure; an optional, inference-disabled Coolify container deployment recipe is included for founder review only (not deployed) — see [DEPLOYMENT.md](DEPLOYMENT.md). **Rai-150M-Base has a truthful catalogue entry and a prepared text-completion interface/contract, but no weights, runtime or connected backend are included in this release** — see [COMPLETION.md](COMPLETION.md) and [LIMITATIONS.md](LIMITATIONS.md).
 
 ## What it does today
 
 - **Romanian-first interface with English switching.** The interface defaults to Romanian and can be switched to English at any time; the choice is stored only in the browser.
-- **Local inference gateway.** A zero-runtime-dependency Node.js gateway exposes a normalised contract for provider discovery, chat, lab runs, benchmarks, run records, comparison and report export.
+- **Local inference gateway.** A zero-runtime-dependency Node.js gateway exposes a normalised contract for provider discovery, chat, base-model text completion, lab runs, benchmarks, run records, comparison and report export.
 - **Local providers.** Read-only discovery and normalised streaming adapters for Ollama and OpenAI-compatible servers such as LM Studio. Provider addresses are validated loopback URLs.
 - **Honest status.** Unavailable metrics, unconfirmed model residency and incomplete responses are reported explicitly; nothing is fabricated or padded with placeholder results.
 - **Privacy-aware records and exports.** Run records are opt-in and stored locally outside the repository by default; prompts are redacted to a SHA-256 digest and character count unless explicitly opted in; reasoning text is never stored, exported or displayed.
@@ -20,6 +20,7 @@ RAI Inference Lab is a local-first interface for Romanian and English AI chat, a
 | Workspace | Purpose |
 | --- | --- |
 | **AI Chat** | Conversation interface with streamed responses, cancellation, completion status, error reporting and measured telemetry. |
+| **Completare text / Text Completion** | Base-model continuation experience for raw text prefixes: separate prompt/continuation areas, progressive advanced parameters, Stop, Copy/Clear, truthful metadata and a catalogue-only Rai-150M-Base entry. No chat template is injected when inference is enabled. |
 | **Advanced Lab** | Parameter controls (temperature, top-p, output-token budget), streaming output, cancellation and provenance-labelled telemetry. |
 | **Benchmark Engine** | Browse the pinned Romanian/English synthetic seed corpus and create verified dry-run plans. Live benchmark execution is not available from the browser. |
 | **Results** | Inspect opt-in local run records, filter them, and compare 2–8 runs with explicit comparability warnings. |
@@ -31,13 +32,13 @@ RAI Inference Lab is a local-first interface for Romanian and English AI chat, a
 
 ```text
 Browser (http://localhost:5173 or http://localhost:4173)
-   │  same-origin /api/health, /api/models, /api/chat, /api/lab/run, ...
+   │  same-origin /api/health, /api/models, /api/chat, /api/completion, /api/lab/run, ...
    ▼
 Vite dev/preview proxy  →  http://127.0.0.1:8787
    ▼
 Local gateway (server/, Node.js native TypeScript, loopback only)
    ├── Host/Origin checks, CSP-compatible responses, body limits, redirect refusal
-   ├── Provider adapters: Ollama (native API) and OpenAI-compatible (LM Studio)
+   ├── Provider adapters: Ollama (native API) and OpenAI-compatible (LM Studio), chat and raw completion
    ├── Streaming runs, cancellation, timeouts and one-run concurrency by default
    ├── Trusted benchmark registry, dry-run planning and export/report pipeline
    └── Opt-in local run records, comparison and preflight diagnostics
@@ -85,7 +86,7 @@ Key variables (see `.env.example` for the full list and defaults):
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `RAI_GATEWAY_PORT` | `8787` | Loopback port (host is fixed to `127.0.0.1`). |
-| `RAI_GATEWAY_ENABLE_INFERENCE` | `false` | Explicit opt-in for `POST /api/chat` and `POST /api/lab/run`. |
+| `RAI_GATEWAY_ENABLE_INFERENCE` | `false` | Explicit opt-in for `POST /api/chat`, `POST /api/completion` and `POST /api/lab/run`. |
 | `RAI_GATEWAY_REQUIRE_RESIDENT_MODEL` | `false` | Fail-closed residency gate using provider metadata. |
 | `RAI_GATEWAY_OLLAMA_URL` | `http://127.0.0.1:11434` | Validated loopback provider URL, or `off`. |
 | `RAI_GATEWAY_LMSTUDIO_URL` | `http://127.0.0.1:1234/v1` | Validated loopback provider URL, or `off`. |
@@ -141,7 +142,8 @@ The default test suite uses mocked providers and a mocked gateway. It does not p
 
 - Romanian/English interface switching across all workspaces.
 - Loopback-only gateway with Ollama and OpenAI-compatible (LM Studio) adapters, discovery, metadata/residency reporting, streaming, cancellation and timeouts.
-- AI Chat, Advanced Lab, Model Library, Settings, Results, Reports and Benchmark Engine workspaces.
+- Base-model text completion (`POST /api/completion`) with capability-based model selection, raw-prefix handling, strict validation, streaming/cancellation, truthful metadata and a catalogue-only Rai-150M-Base entry (no backend/weights included).
+- AI Chat, Text Completion, Advanced Lab, Model Library, Settings, Results, Reports and Benchmark Engine workspaces.
 - Trusted benchmark corpus validation, deterministic/manual grading policies and dry-run planning (mocked tests only).
 - Opt-in local run records, comparison warnings, sanitised JSON/CSV/HTML/PDF exports and read-only preflight.
 - Automated typecheck, lint, unit/integration tests, production build and browser E2E verification.
@@ -150,7 +152,7 @@ The default test suite uses mocked providers and a mocked gateway. It does not p
 
 **Planned or not included**
 
-- **Rai-150M-Base integration:** planned, not started. No model weights, training pipeline, adapter or configuration for Rai-150M-Base is present in this repository.
+- **Rai-150M-Base integration:** catalogue entry and completion API/UI/provider-adapter contract are prepared, but no model weights, training pipeline, CPU runtime, adapter instance or verified backend for Rai-150M-Base is present in this repository. See [COMPLETION.md](COMPLETION.md) and [VPS-INTEGRATION-READINESS.md](VPS-INTEGRATION-READINESS.md).
 - Public or hosted inference services, automated VPS/Coolify provisioning, external cloud providers and paid APIs (only an inference-disabled Coolify deployment recipe is provided).
 - Browser-side live benchmark execution (currently dry-run planning only).
 - Model download, pull, load or unload controls; user accounts or authentication.

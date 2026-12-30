@@ -57,6 +57,7 @@ export interface StreamStartInfo {
   kind?: string
   provider: string
   model: string
+  revision?: string | null
   startedAt?: string
  /** Effective server-validated request parameters (newer gateways only). */
   params?: StreamStartParams
@@ -368,6 +369,9 @@ export async function streamInferenceRun(
               model: parsedPayload.model,
               startedAt:
                 typeof parsedPayload.startedAt === 'string' ? parsedPayload.startedAt : undefined,
+            }
+            if (typeof parsedPayload.revision === 'string' && parsedPayload.revision !== '') {
+              start.revision = parsedPayload.revision
             }
             if (
               isRecord(parsedPayload.params) &&

@@ -74,7 +74,7 @@ test('Ollama: listModels maps names and keeps unknown capabilities null', async 
   const models = await adapter.listModels()
   assert.deepEqual(models.map((model) => model.id), ['alpha:latest', 'beta:7b'])
   assert.deepEqual(models[0].capabilities, {
-    chat: true,
+    chat: true, textCompletion: true,
     streaming: true,
     vision: null,
     tools: null,
@@ -244,7 +244,7 @@ test('OpenAI-compatible: listModels maps data ids and health uses GET only', asy
   const models = await adapter.listModels()
   assert.deepEqual(models.map((model) => model.id), ['vendor/model-a', 'vendor/model-b'])
   assert.deepEqual(models[0].capabilities, {
-    chat: true,
+    chat: true, textCompletion: true,
     streaming: true,
     vision: null,
     tools: null,
@@ -758,7 +758,7 @@ test('OpenAI-compatible: read-only LM Studio metadata maps loaded, unloaded and 
   })
   assert.equal(loaded.availability, 'ready')
   assert.deepEqual(loaded.capabilities, {
-    chat: true,
+    chat: true, textCompletion: true,
     streaming: true,
     vision: false,
     tools: true,
@@ -778,7 +778,7 @@ test('OpenAI-compatible: read-only LM Studio metadata maps loaded, unloaded and 
   })
   assert.equal(unloaded.availability, 'listed')
   assert.deepEqual(unloaded.capabilities, {
-    chat: true,
+    chat: true, textCompletion: true,
     streaming: true,
     vision: true,
     tools: false,
@@ -798,7 +798,7 @@ test('OpenAI-compatible: read-only LM Studio metadata maps loaded, unloaded and 
   })
   assert.equal(unknown.availability, 'unknown')
   assert.deepEqual(unknown.capabilities, {
-    chat: true,
+    chat: true, textCompletion: true,
     streaming: true,
     vision: null,
     tools: null,
@@ -873,7 +873,7 @@ test('Ollama: metadata maps tag details, capabilities, version and /api/ps resid
   })
   assert.equal(alpha.availability, 'ready')
   assert.deepEqual(alpha.capabilities, {
-    chat: true,
+    chat: true, textCompletion: true,
     streaming: true,
     vision: false,
     tools: true,
@@ -893,7 +893,7 @@ test('Ollama: metadata maps tag details, capabilities, version and /api/ps resid
   })
   assert.equal(beta.availability, 'listed')
   assert.deepEqual(beta.capabilities, {
-    chat: true,
+    chat: true, textCompletion: true,
     streaming: true,
     vision: true,
     tools: false,

@@ -290,9 +290,10 @@ a renewed security review (including rate limiting and stronger access control).
 
 ## CPU feasibility — Rai-150M-Base on a CPU-only VPS (read-only assessment)
 
-Rai-150M-Base is **not present in this repository** (no weights, tokeniser,
-adapter, configuration or serving code). No weights were downloaded and no
-inference was enabled. The following are planning estimates for a ~150M
+Rai-150M-Base has a truthful catalogue entry and a prepared completion adapter
+contract/route, but **no weights, tokeniser, real adapter instance,
+configuration or serving code are present in this repository**. No weights were
+downloaded and no inference was enabled. The following are planning estimates for a ~150M
 parameter decoder-only transformer, not measured results; exact values depend
 on the final architecture, quantisation and VPS CPU.
 
@@ -326,6 +327,10 @@ VPS (≈0.5–0.8 GB extra RAM, 2–4 vCPU) for single-user, latency-tolerant us
 it is not implemented, not approved and not enabled here. Keep inference OFF
 and keep the existing web deployment in its inference-disabled state.
 
+## Text Completion / base-model provider (not enabled)
+
+The gateway now also exposes `POST /api/completion` for base-model continuation, behind the same inference-disabled default, loopback boundary, authentication/CSRF/origin protections and provider-adapter contract. No Rai-150M-Base backend or weights are present; the catalogue entry is explicitly `catalogue-only` and not connected. Any future CPU inference service remains a separate, approved integration governed by [VPS-INTEGRATION-READINESS.md](VPS-INTEGRATION-READINESS.md); keep `compose.yaml` inference-disabled and provider-disabled until Founder approval.
+
 ## Security risks and residual limitations
 
 1. **Shared Basic Auth credential (default fallback)** — one credential for all
@@ -353,8 +358,9 @@ and keep the existing web deployment in its inference-disabled state.
    unauthenticated administrative or privileged endpoint is exposed.
 6. **Image supply chain** — base tag `node:24-alpine` is not digest-pinned; no
    SBOM/signing. Pin digests in CI for production hardening.
-7. **No model currently deployable** — Rai-150M-Base integration is absent; no
-   Bestia or other provider connection is configured.
+7. **No model backend currently deployable** — Rai-150M-Base is catalogue-only
+   (no weights/runtime/verified provider connected); no Bestia or other provider
+   connection is configured.
 
 ## Recommendation
 

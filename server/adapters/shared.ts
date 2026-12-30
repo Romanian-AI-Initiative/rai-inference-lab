@@ -32,7 +32,8 @@ export function parseStreamFrame(text: string): Record<string, unknown> {
 }
 
 export function defaultCapabilities(): AdapterModelCapabilities {
-  return { chat: true, streaming: true, vision: null, tools: null, contextWindow: null }
+  // Both built-in adapter classes implement streamChat and raw streamCompletion.
+  return { chat: true, textCompletion: true, streaming: true, vision: null, tools: null, contextWindow: null }
 }
 
 export function emptyModelMetadata(): AdapterModelMetadata {

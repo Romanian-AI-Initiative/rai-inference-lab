@@ -312,7 +312,7 @@ const MOCK_MODELS = [
     id: 'lmstudio:qwen/qwen3-14b',
     label: 'qwen/qwen3-14b',
     provider: 'lmstudio',
-    capabilities: { chat: true, streaming: true, vision: false, tools: true, contextWindow: 32768 },
+    capabilities: { chat: true, textCompletion: true, streaming: true, vision: false, tools: true, contextWindow: 32768 },
     availability: 'ready',
     resident: true,
     loadedContextLength: 4096,
@@ -326,7 +326,7 @@ const MOCK_MODELS = [
     id: 'ollama:mock-small:1b',
     label: 'mock-small:1b',
     provider: 'ollama',
-    capabilities: { chat: true, streaming: true, vision: false, tools: null, contextWindow: 8192 },
+    capabilities: { chat: true, textCompletion: true, streaming: true, vision: false, tools: null, contextWindow: 8192 },
     availability: 'listed',
     resident: false,
     loadedContextLength: null,
@@ -340,7 +340,7 @@ const MOCK_MODELS = [
     id: 'ollama:mock-unknown:latest',
     label: 'mock-unknown:latest',
     provider: 'ollama',
-    capabilities: { chat: true, streaming: true, vision: null, tools: null, contextWindow: null },
+    capabilities: { chat: true, textCompletion: true, streaming: true, vision: null, tools: null, contextWindow: null },
     availability: 'unknown',
     resident: null,
     loadedContextLength: null,
@@ -354,7 +354,7 @@ const MOCK_MODELS = [
     id: 'lmstudio:embed-text',
     label: 'embed-text',
     provider: 'lmstudio',
-    capabilities: { chat: false, streaming: false, vision: null, tools: null, contextWindow: 2048 },
+    capabilities: { chat: false, textCompletion: false, streaming: false, vision: null, tools: null, contextWindow: 2048 },
     availability: 'listed',
     resident: false,
     loadedContextLength: null,
@@ -366,11 +366,32 @@ const MOCK_MODELS = [
   },
 ]
 
+const MOCK_CATALOGUE = [
+  {
+    id: 'rai-llm/rai-150m-base',
+    label: 'Rai-150M-Base',
+    publisher: 'rai-llm',
+    modelType: 'base',
+    instructionTuned: false,
+    capabilities: { chat: false, textCompletion: true },
+    availability: 'catalogue-only',
+    connected: false,
+    provider: null,
+    revision: null,
+    contextWindow: null,
+    licence: 'unverified',
+    notes:
+      'Pretrained base language model for raw text completion only (not a chat or instruction-tuned assistant). Catalogue entry only: no local inference backend is connected or verified.',
+  },
+]
+
 const state = {
+
   offline: false,
   limits: { maxOutputTokens: 256, defaultMaxTokens: 128 },
   chatScenario: 'basic',
   labScenario: 'basic',
+  completionScenario: 'basic',
   runsEnabled: true,
   runs: FIXTURE_RUNS.map((run) => JSON.parse(JSON.stringify(run))),
   lastRequest: null,
@@ -419,7 +440,12 @@ function handleInference(req, res, kind, body) {
     return
   }
   state.lastRequest = { kind, body: parsed }
-  const scenario = kind === 'chat' ? state.chatScenario : state.labScenario
+  const scenario =
+    kind === 'chat'
+      ? state.chatScenario
+      : kind === 'completion'
+        ? state.completionScenario
+        : state.labScenario
   res.writeHead(200, {
     'Content-Type': 'text/event-stream; charset=utf-8',
     'Cache-Control': 'no-cache',
@@ -432,12 +458,20 @@ function handleInference(req, res, kind, body) {
     provider: 'lmstudio',
     model: parsed.model,
     startedAt: new Date().toISOString(),
-    params: {
-      temperature: parsed.params?.temperature ?? 0.7,
-      topP: parsed.params?.topP ?? 0.9,
-      maxTokens: parsed.params?.maxTokens ?? 1024,
-      ...(parsed.params?.seed !== undefined ? { seed: parsed.params.seed } : {}),
-    },
+    params:
+      kind === 'completion'
+        ? {
+            temperature: parsed.parameters?.temperature ?? 0.7,
+            topP: parsed.parameters?.top_p ?? 0.9,
+            maxTokens: parsed.parameters?.max_new_tokens ?? 128,
+            ...(parsed.parameters?.seed !== undefined ? { seed: parsed.parameters.seed } : {}),
+          }
+        : {
+            temperature: parsed.params?.temperature ?? 0.7,
+            topP: parsed.params?.topP ?? 0.9,
+            maxTokens: parsed.params?.maxTokens ?? 1024,
+            ...(parsed.params?.seed !== undefined ? { seed: parsed.params.seed } : {}),
+          },
     reasoning: 'provider-default',
   })
   const timers = []
@@ -485,6 +519,16 @@ function handleInference(req, res, kind, body) {
       writeSse(res, 'delta', { text: 'parțial' })
       writeSse(res, 'telemetry', { telemetry: telemetryBundle() })
       writeSse(res, 'done', { finishReason: 'length', truncated: true, outcome: 'final-answer' })
+      res.end()
+    })
+    return
+  }
+  if (kind === 'completion') {
+    later(40, () => writeSse(res, 'delta', { text: ' poate ajuta' }))
+    later(170, () => writeSse(res, 'delta', { text: ' societatea.' }))
+    later(260, () => {
+      writeSse(res, 'telemetry', { telemetry: telemetryBundle() })
+      writeSse(res, 'done', { finishReason: 'stop', truncated: false, outcome: 'final-answer' })
       res.end()
     })
     return
@@ -627,6 +671,7 @@ async function handleApi(req, res, pathname, body) {
             { id: 'ollama', status: 'ok' },
             { id: 'lmstudio', status: 'ok' },
           ],
+      catalogue: MOCK_CATALOGUE,
       fetchedAt: new Date().toISOString(),
     })
     return
@@ -735,6 +780,10 @@ async function handleApi(req, res, pathname, body) {
   }
   if (pathname === '/api/chat') {
     handleInference(req, res, 'chat', body)
+    return
+  }
+  if (pathname === '/api/completion') {
+    handleInference(req, res, 'completion', body)
     return
   }
   if (pathname === '/api/lab/run') {
@@ -1204,6 +1253,7 @@ async function main() {
       state.limits = { maxOutputTokens: 256, defaultMaxTokens: 128 }
       state.chatScenario = 'basic'
       state.labScenario = 'basic'
+      state.completionScenario = 'basic'
       state.runsEnabled = true
       state.runs = FIXTURE_RUNS.map((run) => JSON.parse(JSON.stringify(run)))
       state.lastRequest = null
@@ -1233,7 +1283,7 @@ async function main() {
       assert.equal(await page.evaluate('document.title'), 'Conversație IA · RAI Inference Lab')
       assert.ok(await page.evaluate(`document.querySelector('[aria-label="Limba interfeței"] button[lang=ro]').getAttribute('aria-pressed') === 'true'`))
       const links = await page.evaluate(`Array.from(document.querySelectorAll('nav[aria-label="Navigare principală"] a'), a => a.textContent)`)
-      assert.deepEqual(links, ['Conversație IA', 'Laborator avansat', 'Teste comparative', 'Rezultate', 'Rapoarte', 'Bibliotecă de modele', 'Setări'])
+      assert.deepEqual(links, ['Conversație IA', 'Completare text', 'Laborator avansat', 'Teste comparative', 'Rezultate', 'Rapoarte', 'Bibliotecă de modele', 'Setări'])
       assert.match(await page.bodyText(), /O contribuție independentă la Inițiativa Română de IA — nu este o versiune oficială\./)
       const draft = 'Verifică în română: ă â î ș ț.'
       await page.typeInto('#chat-prompt', draft)
@@ -1334,7 +1384,7 @@ async function main() {
       const navLabels = await page.evaluate(
         "Array.from(document.querySelectorAll('nav[aria-label=Primary] a')).map((a) => a.textContent.trim())",
       )
-      assert.deepEqual(navLabels, ['AI Chat', 'Advanced Lab', 'Benchmark Engine', 'Results', 'Reports', 'Model Library', 'Settings'])
+      assert.deepEqual(navLabels, ['AI Chat', 'Text Completion', 'Advanced Lab', 'Benchmark Engine', 'Results', 'Reports', 'Model Library', 'Settings'])
       const violations = await page.cssViolations()
       assert.deepEqual(violations, [])
       assert.deepEqual(page.pageErrors, [])
@@ -1526,6 +1576,109 @@ async function main() {
       assert.match(hint, /Controls are locked while a run is streaming\./)
       await page.clickButtonContaining('Stop')
       await page.waitFor("document.body.innerText.includes('Stopped — partial output retained')", 5000, 'lab stopped')
+    })
+
+    await runTest('completion: base-model continuation streams with truthful metadata, catalogue and stop', async () => {
+      resetScenario()
+      await page.navigate('/#/completion')
+      await page.waitFor("document.querySelector('#completion-title') !== null", 6000, 'completion shell')
+      await page.waitFor(
+        "document.querySelector('#completion-model-select')?.value === 'lmstudio:qwen/qwen3-14b'",
+        6000,
+        'completion model selector',
+      )
+      const initial = await page.bodyText()
+      assert.ok(initial.includes('Text Completion'))
+      assert.ok(initial.includes('rai-llm/rai-150m-base'))
+      assert.ok(initial.includes('Rai-150M-Base'))
+      assert.ok(initial.toLowerCase().includes('catalogue only · not connected'))
+      assert.ok(initial.includes('Base language model'))
+      assert.ok(initial.includes('Text completion only — not a chatbot or instruction-tuned assistant'))
+      assert.equal(await page.evaluate("document.querySelector('#completion-run').disabled"), true)
+      assert.equal(await page.evaluate("document.querySelector('#completion-output') === null"), true)
+
+      await page.clickSelector('details summary')
+      await page.waitFor("document.querySelector('#completion-max-new-tokens') !== null", 2000, 'advanced completion parameters')
+      const advanced = await page.evaluate(`(() => ({
+        maxNew: document.querySelector('#completion-max-new-tokens').value,
+        temp: document.querySelector('#completion-temperature').getAttribute('aria-valuetext'),
+        topP: document.querySelector('#completion-top-p').getAttribute('aria-valuetext'),
+        seed: document.querySelector('#completion-seed').value,
+      }))()`)
+      assert.equal(advanced.maxNew, '128')
+      assert.equal(advanced.temp, '0.70')
+      assert.equal(advanced.topP, '0.90')
+      assert.equal(advanced.seed, '')
+
+      await chooseLanguage('ro')
+      assert.match(await page.bodyText(), /Completare text/)
+      assert.match(await page.bodyText(), /Text de pornire \(prefix\)/)
+      assert.match((await page.bodyText()).toLowerCase(), /doar în catalog · neconectat/)
+      await chooseLanguage('en')
+
+      const prompt = 'Inteligența artificială poate ajuta societatea prin '
+      await page.typeInto('#completion-prompt', prompt)
+      await page.clickButtonContaining('Generate continuation')
+      await page.waitFor("document.body.innerText.includes('poate ajuta')", 5000, 'completion streamed')
+      await page.waitFor("document.body.innerText.includes('Generation complete.')", 5000, 'completion done')
+      assert.equal(state.lastRequest.kind, 'completion')
+      assert.equal(state.lastRequest.body.prompt, prompt)
+      assert.deepEqual(state.lastRequest.body.parameters, {
+        max_new_tokens: 128,
+        temperature: 0.7,
+        top_p: 0.9,
+      })
+      const text = (await page.bodyText()).toLowerCase()
+      for (const expected of [
+        'result metadata',
+        'model id',
+        'model revision',
+        'not reported',
+        'provider / backend',
+        'lm studio',
+        'generated tokens',
+        'generation duration',
+        'tokens per second',
+        'complete',
+        'the prompt prefix above and the generated continuation below are kept separate.',
+      ]) {
+        assert.ok(text.includes(expected), expected)
+      }
+      assert.equal(await page.evaluate("document.querySelector('#completion-output')?.textContent"), ' poate ajuta societatea.')
+      assert.equal(await page.evaluate("document.querySelector('#completion-run').disabled"), false)
+      await page.clickSelector('#completion-clear')
+      await page.waitFor("document.querySelector('#completion-output') === null", 2000, 'completion cleared')
+
+      // Stop keeps partial continuation.
+      resetScenario()
+      state.completionScenario = 'delay'
+      await page.navigate('/#/completion')
+      await page.waitFor("document.querySelector('#completion-prompt') !== null", 5000)
+      await page.typeInto('#completion-prompt', 'Test oprire ')
+      await page.clickButtonContaining('Generate continuation')
+      await page.waitFor("document.body.innerText.includes('Flux')", 4000, 'completion streaming')
+      assert.equal(await page.evaluate("document.querySelector('#completion-prompt').disabled"), true)
+      await page.clickButtonContaining('Stop')
+      await page.waitFor("document.body.innerText.includes('Generation stopped. Partial continuation retained.')", 5000, 'completion stopped')
+
+      // Truncated length is labelled honestly and never Complete.
+      resetScenario()
+      state.completionScenario = 'truncated'
+      await page.navigate('/#/completion')
+      await page.waitFor("document.querySelector('#completion-prompt') !== null", 5000)
+      await page.typeInto('#completion-prompt', 'Test lung ')
+      await page.clickButtonContaining('Generate continuation')
+      await page.waitFor("document.body.innerText.includes('Length limit reached — output may be incomplete')", 5000, 'completion truncated')
+      assert.match(await page.bodyText(), /Truncated/)
+
+      // Offline state disables generation and makes no request.
+      resetScenario()
+      state.offline = true
+      await page.navigate('/#/completion')
+      await page.waitFor("document.body.innerText.includes('Completion requires a backend')", 6000, 'completion offline')
+      assert.equal(await page.evaluate("document.querySelector('#completion-run').disabled"), true)
+      assert.equal(state.lastRequest, null)
+      assert.deepEqual(await page.cssViolations(), [])
     })
 
     await runTest('results: real fixture rows, filters, detail, comparison warnings and confirmed clear', async () => {
@@ -1893,6 +2046,37 @@ async function main() {
       assert.equal(labAudit.pressed, 4)
       assert.equal(labAudit.h1, 1)
 
+ // Completion accessibility: model selector, prompt, advanced details and no duplicate IDs.
+      await page.navigate('/#/completion')
+      await page.waitFor("document.querySelector('#completion-prompt') !== null", 5000)
+      const completionAudit = await page.evaluate(`(() => {
+        const interactive = Array.from(document.querySelectorAll('button, input, select, textarea'));
+        const unlabelled = interactive.filter((el) => {
+          if (el.type === 'hidden') return false;
+          const id = el.getAttribute('id');
+          const hasLabel = id && document.querySelector('label[for="' + CSS.escape(id) + '"]');
+          const hasAria = el.getAttribute('aria-label') || el.getAttribute('aria-labelledby');
+          const wrapped = el.closest('label');
+          const text = (el.textContent || '').trim();
+          return !hasLabel && !hasAria && !wrapped && !(el.tagName === 'BUTTON' && text.length > 0);
+        }).map((el) => el.outerHTML.slice(0, 120));
+        const ids = Array.from(document.querySelectorAll('[id]')).map((el) => el.id);
+        return {
+          unlabelled,
+          duplicateIds: ids.filter((id, index) => ids.indexOf(id) !== index),
+          h1: document.querySelectorAll('h1').length,
+          activeNav: document.querySelector('nav[aria-label=Primary] a[aria-current=page]')?.textContent?.trim(),
+          modelLabel: document.querySelector('label[for=completion-model-select]')?.textContent?.trim(),
+          promptLabel: document.querySelector('label[for=completion-prompt]')?.textContent?.trim(),
+        };
+      })()`)
+      assert.deepEqual(completionAudit.unlabelled, [])
+      assert.deepEqual(completionAudit.duplicateIds, [])
+      assert.equal(completionAudit.h1, 1)
+      assert.equal(completionAudit.activeNav, 'Text Completion')
+      assert.equal(completionAudit.modelLabel, 'Completion model')
+      assert.equal(completionAudit.promptLabel, 'Starting text (prompt prefix)')
+
  // Results accessibility: table headers with scope, alerts and comparison region.
       await page.navigate('/#/results')
       await page.waitFor("document.querySelectorAll('tbody tr').length === 3", 6000)
@@ -1917,7 +2101,7 @@ async function main() {
         mobile: true,
       })
       try {
-        const mobilePaths = ['/#/chat', '/#/lab', '/#/benchmark', '/#/results', '/#/reports', '/#/models', '/#/settings']
+        const mobilePaths = ['/#/chat', '/#/completion', '/#/lab', '/#/benchmark', '/#/results', '/#/reports', '/#/models', '/#/settings']
         for (const code of ['en', 'ro']) {
           await chooseLanguage(code)
           for (const path of mobilePaths) {

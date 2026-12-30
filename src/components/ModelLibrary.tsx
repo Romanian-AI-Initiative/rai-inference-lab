@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react'
 import {
   findEligibleModel,
   isEligibleModel,
+  type GatewayCatalogueModel,
   type GatewayModel,
   type GatewayModelProviderStatus,
   type GatewayProviderStatus,
@@ -44,6 +45,7 @@ interface ModelLibraryProps {
   selectedModel: string
   onSelectModel: (modelId: string) => void
   onRefresh: () => void
+  catalogue: GatewayCatalogueModel[]
 }
 
 type StateFilter = 'all' | ModelLoadState
@@ -60,6 +62,7 @@ export function ModelLibrary({
   selectedModel,
   onSelectModel,
   onRefresh,
+  catalogue,
 }: ModelLibraryProps) {
   const { t, language } = useLanguage()
   const [query, setQuery] = useState('')
@@ -439,6 +442,7 @@ export function ModelLibrary({
                                         <span className={kit.keyValue}>
                                           {t.models.features(
                                             yesNoUnknown(model.capabilities.chat, language),
+                                            yesNoUnknown(model.capabilities.textCompletion, language),
                                             yesNoUnknown(model.capabilities.streaming, language),
                                             yesNoUnknown(model.capabilities.vision, language),
                                             yesNoUnknown(model.capabilities.tools, language),
@@ -470,6 +474,33 @@ export function ModelLibrary({
           <span>{t.models.sources}</span>
         </footer>
       </section>
+
+      {catalogue.length > 0 && (
+        <section className={kit.card} aria-labelledby="models-catalogue-title">
+          <header className={kit.cardHeader}>
+            <h2 id="models-catalogue-title" className={kit.cardTitle}>
+              <LibraryIcon size={16} />
+              {t.textCompletion.catalogueTitle}
+            </h2>
+            <Badge tone="locked">{t.textCompletion.catalogueStatus}</Badge>
+          </header>
+          <div className={kit.cardBody}>
+            {catalogue.map((entry) => (
+              <div key={entry.id} className={styles.selectionRow}>
+                <div className={styles.selectionText}>
+                  <span className={kit.keyLabel}>
+                    {entry.label} · <code>{entry.id}</code>
+                  </span>
+                  <span className={kit.hint}>
+                    {t.textCompletion.catalogueBase} · {t.textCompletion.catalogueTask}
+                  </span>
+                  <span className={kit.hint}>{t.textCompletion.catalogueHint(entry.id)}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
     </section>
   )
 }

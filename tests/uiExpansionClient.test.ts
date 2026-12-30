@@ -27,7 +27,7 @@ function model(overrides: Partial<GatewayModel> = {}): GatewayModel {
     id: 'lmstudio:qwen/qwen3-14b',
     label: 'qwen/qwen3-14b',
     provider: 'lmstudio',
-    capabilities: { chat: true, streaming: true, vision: false, tools: true, contextWindow: 32768 },
+    capabilities: { chat: true, textCompletion: true, streaming: true, vision: false, tools: true, contextWindow: 32768 },
     availability: 'ready',
     resident: true,
     loadedContextLength: 4096,
@@ -40,15 +40,17 @@ function model(overrides: Partial<GatewayModel> = {}): GatewayModel {
   }
 }
 
-test('workspace routing covers all seven workspaces and preserves legacy hashes', () => {
+test('workspace routing covers all eight workspaces and preserves legacy hashes', () => {
   assert.deepEqual(
     Object.keys(WORKSPACES).sort(),
-    ['benchmark', 'chat', 'lab', 'models', 'reports', 'results', 'settings'],
+    ['benchmark', 'chat', 'completion', 'lab', 'models', 'reports', 'results', 'settings'],
   )
+  assert.equal(WORKSPACES.completion.hash, '#/completion')
   assert.equal(WORKSPACES.models.hash, '#/models')
   assert.equal(WORKSPACES.settings.hash, '#/settings')
   assert.equal(WORKSPACES.benchmark.hash, '#/benchmark')
   assert.equal(WORKSPACES.reports.hash, '#/reports')
+  assert.equal(modeFromHash('#/completion'), 'completion')
   assert.equal(modeFromHash('#/models'), 'models')
   assert.equal(modeFromHash('#/settings'), 'settings')
   assert.equal(modeFromHash('#/benchmark'), 'benchmark')
@@ -78,7 +80,7 @@ test('model state distinguishes loaded, not-loaded and unknown without assuming 
     model(),
     model({ id: 'ollama:mock-small:1b', label: 'mock-small:1b', provider: 'ollama', availability: 'listed', resident: false, quantisation: null }),
     model({ id: 'ollama:mock-chat:latest', label: 'mock-chat:latest', provider: 'ollama', availability: 'unknown', resident: null, quantisation: 'Q8_0' }),
-    model({ id: 'lmstudio:embed', label: 'embed', capabilities: { chat: false, streaming: false, vision: null, tools: null, contextWindow: null } }),
+    model({ id: 'lmstudio:embed', label: 'embed', capabilities: { chat: false, textCompletion: false, streaming: false, vision: null, tools: null, contextWindow: null } }),
   ]
   assert.equal(filterModels(models, { provider: 'all', state: 'all', eligibleOnly: false, query: '' }, isEligibleModel).length, 4)
   assert.equal(filterModels(models, { provider: 'ollama', state: 'all', eligibleOnly: false, query: '' }, isEligibleModel).length, 2)

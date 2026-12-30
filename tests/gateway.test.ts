@@ -185,7 +185,7 @@ test('health and models aggregate both providers via read-only discovery only', 
   assert.equal(first.provider, 'ollama')
   assert.equal(first.availability, 'listed')
   assert.deepEqual(first.capabilities, {
-    chat: true,
+    chat: true, textCompletion: true,
     streaming: true,
     vision: null,
     tools: null,
@@ -1589,7 +1589,7 @@ test('/api/models exposes verified metadata with explicit nulls and stays GET-on
   assert.deepEqual(loaded.reasoning, { allowedOptions: ['off', 'on'], default: 'on' })
   assert.equal(loaded.providerVersion, null)
   assert.deepEqual(loaded.capabilities, {
-    chat: true,
+    chat: true, textCompletion: true,
     streaming: true,
     vision: false,
     tools: true,

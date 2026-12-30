@@ -5,6 +5,7 @@ export type AdapterProviderId = 'ollama' | 'lmstudio'
 
 export interface AdapterModelCapabilities {
   chat: boolean
+  textCompletion: boolean
   streaming: boolean
  /** null means unknown — capabilities must not be invented. */
   vision: boolean | null
@@ -42,6 +43,8 @@ export interface AdapterModelInfo {
  * unknown — the provider could not answer the residency question.
  */
   availability: 'listed' | 'ready' | 'unknown'
+ /** Optional provider-reported model revision; null/absent when unknown. */
+  revision?: string | null
  /** Optional verified metadata; missing fields normalise to null (never guessed). */
   metadata?: AdapterModelMetadata
 }
@@ -49,6 +52,13 @@ export interface AdapterModelInfo {
 export interface AdapterChatRequest {
   model: string
   messages: ChatMessage[]
+  params: GenerationParams
+}
+
+/** Raw base-model text completion request: the prompt is never converted into chat messages. */
+export interface AdapterCompletionRequest {
+  model: string
+  prompt: string
   params: GenerationParams
 }
 
@@ -74,4 +84,11 @@ export interface InferenceAdapter {
   listModels(signal?: AbortSignal): Promise<AdapterModelInfo[]>
  /** Streams normalised events. Must not send load/unload/pull requests. */
   streamChat(request: AdapterChatRequest, context: AdapterContext): AsyncIterable<AdapterStreamEvent>
+ /**
+  * Optional raw text-completion streaming capability for base models. A future
+  * CPU/Transformers adapter can implement this contract without adding chat
+  * templating or coupling the gateway to any specific provider. Adapters that
+  * omit this method are reported as text-completion incompatible.
+  */
+  streamCompletion?(request: AdapterCompletionRequest, context: AdapterContext): AsyncIterable<AdapterStreamEvent>
 }

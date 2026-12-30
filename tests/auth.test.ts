@@ -519,6 +519,47 @@ test('protected API routes require a session; internal health stays open; Host/O
   assert.equal(evilOrigin.status, 403)
 })
 
+test('completion endpoint enforces session, Origin and CSRF protections like other inference routes', async (t) => {
+  const fixture = await startAuthFixture(t)
+  const completionBody = JSON.stringify({
+    model: 'ollama:mock-chat:latest',
+    prompt: 'Prefix ',
+    parameters: { max_new_tokens: 8 },
+  })
+  const post = (headers: Record<string, string>) =>
+    rawRequest(fixture.gateway.baseUrl, {
+      method: 'POST',
+      path: '/api/completion',
+      headers: { 'Content-Type': 'application/json', ...headers },
+      body: completionBody,
+    })
+
+  const noSession = await post({ Origin: PUBLIC_ORIGIN })
+  assert.equal(noSession.status, 401)
+  assert.equal((JSON.parse(noSession.body) as { error: { code: string } }).error.code, 'unauthenticated')
+
+  const { sessionCookie, csrfToken } = await loginSuccess(fixture)
+  const noOrigin = await post({ Cookie: sessionCookie, 'X-RAI-CSRF': csrfToken })
+  assert.equal(noOrigin.status, 403)
+  assert.equal((JSON.parse(noOrigin.body) as { error: { code: string } }).error.code, 'forbidden_origin')
+
+  const noCsrf = await post({ Cookie: sessionCookie, Origin: PUBLIC_ORIGIN })
+  assert.equal(noCsrf.status, 403)
+  assert.equal((JSON.parse(noCsrf.body) as { error: { code: string } }).error.code, 'csrf_invalid')
+
+  const wrongCsrf = await post({ Cookie: sessionCookie, Origin: PUBLIC_ORIGIN, 'X-RAI-CSRF': 'wrong' })
+  assert.equal(wrongCsrf.status, 403)
+  assert.equal((JSON.parse(wrongCsrf.body) as { error: { code: string } }).error.code, 'csrf_invalid')
+
+  const evilOrigin = await post({ Cookie: sessionCookie, Origin: 'https://evil.example.com', 'X-RAI-CSRF': csrfToken })
+  assert.equal(evilOrigin.status, 403)
+
+  // Reaches the gateway route after auth + CSRF: no provider is configured in this fixture.
+  const authenticated = await post({ Cookie: sessionCookie, Origin: PUBLIC_ORIGIN, 'X-RAI-CSRF': csrfToken })
+  assert.equal(authenticated.status, 404)
+  assert.equal((JSON.parse(authenticated.body) as { error: { code: string } }).error.code, 'model_not_found')
+})
+
 test('state-changing requests require exact Origin and the session-bound CSRF token', async (t) => {
   const fixture = await startAuthFixture(t)
   const { sessionCookie, csrfToken } = await loginSuccess(fixture)

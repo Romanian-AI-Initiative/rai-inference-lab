@@ -8,7 +8,7 @@ function model(overrides: Partial<GatewayModel> = {}): GatewayModel {
     id: 'lmstudio:qwen/qwen3-14b',
     label: 'qwen/qwen3-14b',
     provider: 'lmstudio',
-    capabilities: { chat: true, streaming: true, vision: null, tools: null, contextWindow: null },
+    capabilities: { chat: true, textCompletion: true, streaming: true, vision: null, tools: null, contextWindow: null },
     availability: 'ready',
     ...overrides,
   }
@@ -70,7 +70,7 @@ test('resolveTokenPresets disables presets above the verified model context limi
 test('resolveTokenPresets falls back to capability contextWindow and unknown limits defensively', () => {
   assert.equal(
     modelContextLimit(
-      model({ capabilities: { chat: true, streaming: true, vision: null, tools: null, contextWindow: 1024 } }),
+      model({ capabilities: { chat: true, textCompletion: true, streaming: true, vision: null, tools: null, contextWindow: 1024 } }),
     ),
     1024,
   )

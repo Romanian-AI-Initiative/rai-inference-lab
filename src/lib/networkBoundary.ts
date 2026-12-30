@@ -372,7 +372,7 @@ function verifyDocumentOrigin(
   }
 }
 
-export const GATEWAY_STREAM_PATHS = ['/api/chat', '/api/lab/run'] as const
+export const GATEWAY_STREAM_PATHS = ['/api/chat', '/api/completion', '/api/lab/run'] as const
 
 /**
  * Validates a gateway request target at a single boundary.

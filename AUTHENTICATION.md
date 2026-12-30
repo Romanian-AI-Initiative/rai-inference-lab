@@ -285,7 +285,7 @@ arbitrary query input into HTML.
   pass-through, entrypoint fail-closed checks and Dockerfile runtime contents.
 - `scripts/browser-e2e.mjs`: new browser scenario verifies the signed-in
   header label, sign-out button, CSRF header on logout, origin header and
-  post-logout state (23/23 scenarios total).
+  post-logout state, plus the base-model Text Completion workspace (24/24 scenarios total).
 - Container smoke (local Docker): basic fallback, `github` and `github-basic`
   modes start healthy; unauthenticated static routes redirect to sign-in;
   unauthenticated API routes return 401; internal endpoints are blocked

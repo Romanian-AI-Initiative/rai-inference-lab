@@ -15,6 +15,7 @@ import {
 import { isPositiveContextInteger } from './strictJson.ts'
 import type {
   AdapterChatRequest,
+  AdapterCompletionRequest,
   AdapterContext,
   AdapterFinishReason,
   AdapterModelInfo,
@@ -206,6 +207,32 @@ export function parseOllamaLine(line: string): OllamaFrame {
   }
 }
 
+/**
+ * One parsed NDJSON frame from Ollama's native /api/generate stream.
+ * Only the raw continuation field is retained; no chat role or template is
+ * applied by the gateway.
+ */
+export interface OllamaGenerateFrame {
+  content: string
+  done: { finishReason: AdapterFinishReason; providerTelemetry: ProviderTelemetry } | null
+}
+
+export function parseOllamaGenerateLine(line: string): OllamaGenerateFrame {
+  const parsed = parseStreamFrame(line)
+  if (typeof parsed.error === 'string' && parsed.error !== '') {
+    throw new GatewayError('upstream_http_error', 'Provider reported an error during generation.')
+  }
+  const content = typeof parsed.response === 'string' ? parsed.response : ''
+  let done: OllamaGenerateFrame['done'] = null
+  if (parsed.done === true) {
+    done = {
+      finishReason: mapOllamaDoneReason(parsed.done_reason),
+      providerTelemetry: mapOllamaTelemetry(parsed),
+    }
+  }
+  return { content, done }
+}
+
 interface ReasoningState {
   toolRequested?: boolean
   reasoningActive: boolean
@@ -373,6 +400,97 @@ export class OllamaAdapter implements InferenceAdapter {
 
     const handleLine = (line: string): AdapterStreamEvent[] =>
       eventsForOllamaFrame(parseOllamaLine(line), state)
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) {
+          buffer += decoder.decode()
+          const trailing = buffer.trim()
+          if (trailing !== '') {
+            for (const event of handleLine(trailing)) {
+              if (event.type === 'done') finished = true
+              yield event
+            }
+          }
+          break
+        }
+        buffer += decoder.decode(value, { stream: true })
+        let newlineIndex = buffer.indexOf('\n')
+        while (newlineIndex !== -1) {
+          const line = buffer.slice(0, newlineIndex).trim()
+          buffer = buffer.slice(newlineIndex + 1)
+          if (line !== '') {
+            for (const event of handleLine(line)) {
+              if (event.type === 'done') finished = true
+              yield event
+            }
+            if (finished) return
+          }
+          newlineIndex = buffer.indexOf('\n')
+        }
+      }
+      if (!finished) {
+        throw new GatewayError('upstream_disconnected', 'Provider stream ended before completion.')
+      }
+    } catch (error) {
+      if (error instanceof GatewayError) throw error
+      if (isAbortError(error)) throw error
+      throw new GatewayError('upstream_disconnected', 'Provider stream was interrupted.', {
+        retryable: true,
+      })
+    } finally {
+      try {
+        await reader.cancel()
+      } catch {
+ /* stream already closed */
+      }
+    }
+  }
+
+  async *streamCompletion(
+    request: AdapterCompletionRequest,
+    context: AdapterContext,
+  ): AsyncIterable<AdapterStreamEvent> {
+    const response = await fetchChecked(`${this.baseUrl}/api/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' },
+      body: JSON.stringify({
+        model: request.model,
+        prompt: request.prompt,
+        raw: true,
+        stream: true,
+        options: {
+          temperature: request.params.temperature,
+          top_p: request.params.topP,
+          num_predict: request.params.maxTokens,
+          ...(request.params.seed !== undefined ? { seed: request.params.seed } : {}),
+        },
+      }),
+      signal: context.signal,
+    })
+    const reader = response.body?.getReader()
+    if (!reader) {
+      throw new GatewayError('malformed_response', 'Provider returned no response body.')
+    }
+
+    const decoder = new TextDecoder('utf-8', { fatal: true })
+    let buffer = ''
+    let finished = false
+
+    const handleLine = (line: string): AdapterStreamEvent[] => {
+      const frame = parseOllamaGenerateLine(line)
+      const events: AdapterStreamEvent[] = []
+      if (frame.content !== '') events.push({ type: 'delta', text: frame.content })
+      if (frame.done !== null) {
+        events.push({
+          type: 'done',
+          finishReason: frame.done.finishReason,
+          providerTelemetry: frame.done.providerTelemetry,
+        })
+      }
+      return events
+    }
 
     try {
       while (true) {

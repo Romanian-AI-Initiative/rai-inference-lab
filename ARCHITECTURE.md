@@ -8,7 +8,7 @@ RAI Inference Lab is a single-repository, local-only application. It consists of
 ┌──────────────────────────────────────────────────────────────────────┐
 │ Browser (http://localhost:5173 or http://localhost:4173)              │
 │  React 19 · TypeScript · Vite                                       │
-│  Workspaces: AI Chat · Advanced Lab · Benchmark · Results ·          │
+│  Workspaces: AI Chat · Text Completion · Advanced Lab · Benchmark ·  │
 │              Reports · Model Library · Settings                      │
 │  i18n: Romanian (default) / English                                 │
 └───────────────────────────┬──────────────────────────────────────────┘
@@ -34,7 +34,7 @@ RAI Inference Lab is a single-repository, local-only application. It consists of
 
 ### Front end (`src/`)
 
-- **Application shell** (`src/App.tsx`, `src/main.tsx`): hash-based workspace navigation (`#/chat`, `#/lab`, `#/benchmark`, `#/results`, `#/reports`, `#/models`, `#/settings`), shared gateway connection state, shared model selection and parameter state.
+- **Application shell** (`src/App.tsx`, `src/main.tsx`): hash-based workspace navigation (`#/chat`, `#/completion`, `#/lab`, `#/benchmark`, `#/results`, `#/reports`, `#/models`, `#/settings`), shared gateway connection state, shared model selection and parameter state.
 - **Workspaces** (`src/components/`): one component per workspace, each consuming shared gateway/client hooks and the localisation context.
 - **Gateway client** (`src/lib/gateway.ts`, `inferenceClient.ts`, `directTransport.ts`, `networkBoundary.ts`, `gatewayErrors.ts`): typed fetch/SSE handling, bounded streaming frames, cancellation and safe error mapping.
 - **Local state hooks** (`src/lib/use*.ts`): connection polling, model discovery, chat/lab streaming sessions, run history, benchmark suite loading and settings.
@@ -46,7 +46,7 @@ RAI Inference Lab is a single-repository, local-only application. It consists of
 - **Entry point** (`server/index.ts`): loads configuration from the process environment and starts the HTTP server on `127.0.0.1`.
 - **Configuration and validation** (`server/config.ts`, `validation.ts`, `http.ts`, `errors.ts`): strict parsing of environment variables, provider URL allowlisting to explicit loopback URLs, request/parameter bounds, JSON content-type guard, body-size limits and structured error codes.
 - **Gateway core** (`server/gateway.ts`): request routing, Host/Origin checks, inference gate, concurrency queue, timeouts, cancellation, streaming responses and SSE framing.
-- **Provider adapters** (`server/adapters/`): `ollama.ts` (Ollama native API) and `openaiCompatible.ts` (OpenAI-compatible chat completions, used for LM Studio). Adapters normalise discovery metadata, capabilities, residency/quantisation/context fields, streaming deltas, completion reasons, errors and telemetry. Reasoning text is reduced to a boolean and never forwarded as visible content.
+- **Provider adapters** (`server/adapters/`): `ollama.ts` (Ollama native API) and `openaiCompatible.ts` (OpenAI-compatible API, used for LM Studio). Adapters normalise discovery metadata, capabilities (including `textCompletion`), optional model revision, residency/quantisation/context fields, streaming deltas, completion reasons, errors and telemetry. Both implement raw `streamCompletion` (Ollama `/api/generate` with `raw: true`; OpenAI-compatible `/completions`) in addition to `streamChat`; the gateway is capability-driven, not hardcoded to one provider. Reasoning text is reduced to a boolean and never forwarded as visible content.
 - **Telemetry and GPU sampling** (`server/telemetry.ts`, `gpuMemory.ts`): measured/provider-reported/gateway-derived metrics and an opt-in Windows whole-adapter memory sampler. Unavailable values remain `null` and are never estimated.
 - **Benchmark engine** (`server/benchmarkService.ts`, `benchmarks/`): trusted corpus registry validated against pinned relative paths, case IDs, versions and canonical SHA-256 digests. The browser exposes catalogue browsing and dry-run planning only; live execution is a double-gated CLI path (`RAI_BENCHMARK_ALLOW_LIVE=true` and `--confirm-live`).
 - **Run records and comparison** (`server/runRecord.ts`, `runStore.ts`, `comparison.ts`, `publicRun.ts`): opt-in local JSONL storage outside the repository by default; redacted prompt metadata; honest telemetry and explicit comparability warnings when providers, models, parameters, hardware or statuses differ.
@@ -81,6 +81,13 @@ RAI Inference Lab is a single-repository, local-only application. It consists of
 3. The adapter streams normalised frames back to the browser. Stop/cancel aborts the upstream request. The server enforces first-token, idle and total timeouts; no automatic retries occur.
 4. Completion labels distinguish complete, truncated (length limit), content-filter/tool-call stops, no final answer, cancellation and errors.
 
+### Base-model text completion runs
+
+1. The UI sends `POST /api/completion` with a namespaced model, raw prompt prefix and bounded `parameters` (`max_new_tokens`, `temperature`, `top_p`, optional `seed`).
+2. The gateway validates strictly, enforces the inference gate/allowlist/residency optional gate, and rejects task/model mismatch (`capability_mismatch`) unless the discovered model advertises `textCompletion` and the adapter implements `streamCompletion`.
+3. The prompt is forwarded verbatim to the adapter (never converted to chat messages); SSE events stream the continuation, provenance-labelled telemetry and completion status. Stop/cancel aborts the upstream request.
+4. `GET /api/models` additionally exposes a separate `catalogue` array with the truthful `rai-llm/rai-150m-base` base-model entry (`catalogue-only`, `connected: false`, `chat: false`, `textCompletion: true`). No catalogue entry is inference-eligible until a real provider discovers/verifies it.
+
 ### Records, comparison and reports
 
 1. When `RAI_GATEWAY_RECORD_RUNS=true`, completed runs are appended as JSONL outside the repository by default.
@@ -99,9 +106,9 @@ RAI Inference Lab is a single-repository, local-only application. It consists of
 
 An optional inference-disabled Coolify deployment is documented in [DEPLOYMENT.md](DEPLOYMENT.md). One non-root container runs nginx on port 8080 (static frontend, security headers, mode-selected authentication) and the unchanged loopback-only gateway on `127.0.0.1:8787`; Coolify terminates HTTPS and no host ports are published. Deployment mode is opt-in and fail-closed: the browser reads a same-origin runtime config (`/rai-deploy-config.js`, `null` in local builds) that must exactly equal the canonical `https:` document origin, and the gateway accepts one explicit `RAI_GATEWAY_PUBLIC_ORIGIN` in place of the default loopback origins. Without that configuration the original loopback-only rules apply unchanged. Authentication defaults to the Basic Auth fallback; optional GitHub OAuth mode adds a server-side authorization-code flow in the gateway (`server/auth/`), org-membership verification via the GitHub API, HttpOnly `__Host-` session cookies, CSRF/Origin checks on state-changing requests, session expiry, and nginx `auth_request` gating for static content, with gateway-level session enforcement on every API route (see [AUTHENTICATION.md](AUTHENTICATION.md)). Inference and providers remain disabled.
 
-## Planned Rai-150M-Base integration
+## Rai-150M-Base integration status
 
-Rai-150M-Base is a **planned** future integration. It is not present in this repository: there are no weights, tokeniser files, training scripts, adapter code, configuration or scheduling for it. When approved and implemented, it would be integrated behind the gateway's provider-adapter boundary as a local provider while preserving the existing loopback-only security model, explicit inference gate and honest metadata/telemetry reporting.
+Rai-150M-Base now has a truthful catalogue entry, a dedicated base-model Text Completion workspace and a capability-driven provider-adapter contract (`streamCompletion`) documented in [COMPLETION.md](COMPLETION.md). It is still **not connected or operational**: no weights, tokeniser, training scripts, CPU/Transformers service, real adapter instance, configuration or scheduling are present. Any future backend would run separately and integrate behind the adapter boundary while preserving loopback-only security, explicit inference gating, auth/CSRF/origin protections and honest metadata/telemetry reporting. The not-executed VPS checklist is in [VPS-INTEGRATION-READINESS.md](VPS-INTEGRATION-READINESS.md).
 
 ## Storage and lifecycle
 
