@@ -14,6 +14,7 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { AUTH_PAGE_HEADERS, renderLoginPage } from '../server/auth/loginPage.ts'
 import { PREVIEW_SECURITY_HEADERS } from '../vite.headers.ts'
 
 const projectRoot = resolve(fileURLToPath(new URL('..', import.meta.url)))
@@ -822,6 +823,11 @@ async function handleApi(req, res, pathname, body) {
 async function startMockServer() {
   const server = createServer((req, res) => {
     const pathname = (req.url ?? '/').split('?')[0]
+    if (pathname === '/api/auth/login') {
+      res.writeHead(200, AUTH_PAGE_HEADERS)
+      res.end(renderLoginPage(null, 'Romanian-AI-Initiative'))
+      return
+    }
     if (pathname.startsWith('/api/')) {
       const chunks = []
       req.on('data', (chunk) => chunks.push(chunk))
@@ -2215,6 +2221,43 @@ async function main() {
       assert.deepEqual(page.pageErrors, [])
       assert.deepEqual(await page.cssViolations(), [])
     })
+    for (const [width, height] of [[1440, 1000], [390, 844]]) {
+      await runTest(`branding: sidebar, login and icons at ${width}px`, async () => {
+        resetScenario()
+        state.inferenceEnabled = false
+        await page.cdp.send('Emulation.setDeviceMetricsOverride', {
+          width, height, deviceScaleFactor: 1, mobile: width < 600,
+        })
+        for (const screen of ['sidebar', 'login']) {
+          if (screen === 'sidebar') {
+            await page.navigate('/#/chat')
+          } else {
+            await page.cdp.send('Page.navigate', { url: `${baseUrl}/api/auth/login` })
+          }
+          const selector = screen === 'sidebar' ? 'aside img' : 'h1 img'
+          await page.waitFor(`document.querySelector('${selector}')?.naturalWidth > 0`)
+          const rendered = await page.evaluate(`(async () => {
+            const logo = document.querySelector('${selector}');
+            const icons = [];
+            for (const rel of ['icon', 'apple-touch-icon']) {
+              const icon = new Image();
+              icon.src = document.querySelector('link[rel="' + rel + '"]').href;
+              await icon.decode();
+              icons.push([icon.naturalWidth, icon.naturalHeight]);
+            }
+            const box = logo.getBoundingClientRect();
+            return {
+              icons,
+              fits: box.left >= 0 && box.right <= innerWidth && box.width > 0 &&
+                document.documentElement.scrollWidth <= innerWidth,
+              proportional: Math.abs(box.height - box.width * logo.naturalHeight / logo.naturalWidth) < 1,
+            };
+          })()`)
+          assert.deepEqual(rendered, { icons: [[32, 32], [180, 180]], fits: true, proportional: true })
+          assert.deepEqual(await page.cssViolations(), [])
+        }
+      })
+    }
   } finally {
     browser.cdp.close()
     try {

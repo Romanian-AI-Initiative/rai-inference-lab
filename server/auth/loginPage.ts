@@ -1,4 +1,10 @@
+import { readFileSync } from 'node:fs'
 import { PREVIEW_SECURITY_HEADERS } from '../../vite.headers.ts'
+
+// The static asset routes require sign-in. Embed local artwork without opening a public route.
+const welcome = readFileSync(new URL('../branding/welcome.webp', import.meta.url)).toString('base64')
+const favicon = readFileSync(new URL('../branding/favicon.png', import.meta.url)).toString('base64')
+const appIcon = readFileSync(new URL('../branding/app-icon.png', import.meta.url)).toString('base64')
 
 /**
  * Server-rendered sign-in/error page for the GitHub OAuth deployment mode.
@@ -48,6 +54,8 @@ export function renderLoginPage(errorCode: string | null | undefined, org: strin
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex" />
+    <link rel="icon" sizes="32x32" type="image/png" href="data:image/png;base64,${favicon}" />
+    <link rel="apple-touch-icon" sizes="180x180" href="data:image/png;base64,${appIcon}" />
     <title>Sign in · RAI Inference Lab</title>
     <style>
       :root { color-scheme: dark; }
@@ -64,12 +72,13 @@ export function renderLoginPage(errorCode: string | null | undefined, org: strin
       }
       main {
         width: min(100%, 460px);
-        padding: 32px;
+        padding: clamp(16px, 5vw, 32px);
         border: 1px solid rgba(148, 163, 184, 0.22);
         border-radius: 16px;
-        background: rgba(15, 23, 42, 0.72);
+        background: #07101f;
       }
-      h1 { margin: 0 0 8px; font-size: 22px; }
+      h1 { margin: 0 0 18px; }
+      h1 img { display: block; width: 100%; height: auto; }
       p { margin: 0 0 18px; line-height: 1.55; color: #94a3b8; font-size: 14px; }
       .alert {
         padding: 12px 14px;
@@ -92,16 +101,17 @@ export function renderLoginPage(errorCode: string | null | undefined, org: strin
         text-decoration: none;
       }
       .signin:focus-visible { outline: 3px solid #a5f3fc; outline-offset: 2px; }
-      small { display: block; margin-top: 16px; color: #64748b; font-size: 12px; line-height: 1.5; }
+      small { display: block; margin-top: 16px; color: #94a3b8; font-size: 12px; line-height: 1.5; }
     </style>
   </head>
   <body>
     <main>
-      <h1>RAI Inference Lab</h1>
+      <h1><img src="data:image/webp;base64,${welcome}" width="1042" height="816" alt="RAI Inference Lab" /></h1>
       <p>This preview is restricted to verified members of the <strong>${orgLabel}</strong> GitHub organisation.</p>
       ${alert}
       <a class="signin" href="/api/auth/github/start">Sign in with GitHub</a>
       <small>Sign-in uses GitHub OAuth (read-only organisation membership check). Your GitHub access token is never exposed to the browser.</small>
+      <small>An independent contribution to the Romanian AI Initiative — not an official release.</small>
     </main>
   </body>
 </html>
