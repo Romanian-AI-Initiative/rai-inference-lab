@@ -1,0 +1,37 @@
+{
+  "schemaVersion": "1",
+  "corpusVersion": "0.1",
+  "caseVersion": 1,
+  "author": "RAI Inference Lab contributors",
+  "license": "Original project-local synthetic content (no third-party material)",
+  "reviewStatus": "draft_review",
+  "createdAt": "2026-12-28",
+  "updatedAt": "2026-12-28",
+  "caseId": "en-factuality-canberra-01",
+  "language": "en",
+  "category": "factuality",
+  "title": "Capital of Australia",
+  "prompt": "What is the capital of Australia? Answer with the city name only.",
+  "maxOutputTokens": 128,
+  "parameters": {
+    "temperature": 0,
+    "topP": 1,
+    "seed": 205
+  },
+  "gradingMode": "deterministic",
+  "grader": {
+    "type": "normalized_text",
+    "acceptedAnswers": [
+      "Canberra"
+    ],
+    "caseInsensitive": true,
+    "stripDiacritics": true
+  },
+  "notes": "Stable verifiable fact; the answer must be the city name only.",
+  "tags": [
+    "factuality",
+    "geography",
+    "deterministic"
+  ],
+  "difficulty": "easy"
+}

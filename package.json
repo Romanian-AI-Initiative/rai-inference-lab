@@ -1,0 +1,44 @@
+{
+  "name": "rai-inference-lab",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Local-first interface and loopback-only gateway for Romanian and English AI inference workflows.",
+  "license": "MIT",
+  "author": "Andrei Cosma",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Romanian-AI-Initiative/rai-inference-lab.git"
+  },
+  "homepage": "https://github.com/Romanian-AI-Initiative/rai-inference-lab#readme",
+  "bugs": {
+    "url": "https://github.com/Romanian-AI-Initiative/rai-inference-lab/issues"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc -b && tsc -p tsconfig.server.json --noEmit",
+    "build": "npm run typecheck && vite build",
+    "lint": "oxlint",
+    "test": "node --test tests/validation.test.ts tests/adapters.test.ts tests/gateway.test.ts tests/security.test.ts tests/inferenceClient.test.ts tests/telemetry.test.ts tests/gpuMemory.test.ts tests/clientTelemetry.test.ts tests/tokenPresets.test.ts tests/benchmarkCases.test.ts tests/benchmarkGrader.test.ts tests/benchmarkRunner.test.ts tests/runRecords.test.ts tests/runCapture.test.ts tests/resultsClient.test.ts tests/exports.test.ts tests/preflight.test.ts tests/securityHardening.test.ts tests/designTokens.test.ts tests/networkBoundary.test.ts tests/directTransport.test.ts tests/transportReliability.test.ts tests/residencyMetadataIntegrity.test.ts tests/trustedRegistryIntegrity.test.ts tests/exportPrivacy.test.ts tests/uiExpansion.test.ts tests/uiExpansionClient.test.ts tests/branding.test.ts",
+    "test:browser": "node scripts/browser-e2e.mjs",
+    "gateway": "node server/index.ts",
+    "preview": "vite preview",
+    "export:runs": "node scripts/export-runs.ts"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "oxlint": "^1.98.0",
+    "typescript": "~7.1.2",
+    "vite": "^8.4.5"
+  }
+}

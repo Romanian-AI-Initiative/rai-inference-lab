@@ -1,0 +1,245 @@
+.sidebar {
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding: 22px 16px 18px;
+  background: linear-gradient(180deg, rgba(9, 14, 28, 0.96), rgba(5, 9, 19, 0.92));
+  border-right: 1px solid var(--border-subtle);
+  overflow-y: auto;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 2px 8px 22px;
+}
+
+.brandText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.brandName {
+  font-family: var(--font-display);
+  font-size: 15.5px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.brandMeta {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.groupLabel {
+  padding: 0 10px;
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 11px;
+  border: 1px solid transparent;
+  background: transparent;
+  appearance: none;
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  font-weight: 550;
+  text-align: left;
+  color: var(--text-secondary);
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast),
+    border-color var(--transition-fast);
+}
+
+a.item:hover {
+  background: rgba(148, 163, 184, 0.07);
+  color: var(--text-primary);
+}
+
+.itemActive,
+a.itemActive:hover {
+  background: linear-gradient(90deg, rgba(99, 102, 241, 0.22), rgba(34, 211, 238, 0.06));
+  border-color: rgba(129, 140, 248, 0.32);
+  color: #f1f4ff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.itemActive::before {
+  content: '';
+  position: absolute;
+  left: -1px;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--gradient-brand);
+}
+
+.itemIcon {
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+
+.itemActive .itemIcon {
+  color: var(--indigo);
+  opacity: 1;
+}
+
+.itemDisabled {
+  color: var(--text-muted);
+  opacity: 0.62;
+  cursor: not-allowed;
+}
+
+.itemDisabled:hover {
+  opacity: 0.72;
+}
+
+.badge {
+  margin-left: auto;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(148, 163, 184, 0.06);
+  font-size: 9.5px;
+  font-weight: 650;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.footer {
+  margin-top: auto;
+  padding-top: 24px;
+}
+
+.notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px dashed var(--border-subtle);
+  background: rgba(148, 163, 184, 0.035);
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+
+.notice svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: var(--indigo);
+}
+
+.notice strong {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+@media (max-width: 960px) {
+  .sidebar {
+    position: static;
+    height: auto;
+    padding: 14px 16px 12px;
+    border-right: none;
+    border-bottom: 1px solid var(--border-subtle);
+    overflow: visible;
+  }
+
+  .brand {
+    padding: 0 2px 14px;
+  }
+
+  .nav {
+    gap: 8px;
+  }
+
+  .group {
+    gap: 0;
+  }
+
+  .groupLabel {
+    display: none;
+  }
+
+  .list {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .item {
+    width: auto;
+    padding: 7px 11px;
+    font-size: 12.5px;
+    gap: 7px;
+  }
+
+  .itemActive::before {
+    display: none;
+  }
+
+  .itemActive {
+    box-shadow: none;
+  }
+
+  .badge {
+    margin-left: 2px;
+    padding: 1px 6px;
+    font-size: 9px;
+  }
+
+  .footer {
+    margin-top: 12px;
+    padding-top: 0;
+  }
+
+  .notice {
+    padding: 8px 10px;
+    font-size: 11px;
+  }
+}

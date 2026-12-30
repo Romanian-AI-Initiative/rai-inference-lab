@@ -1,0 +1,50 @@
+{
+  "schemaVersion": "1",
+  "corpusVersion": "0.1",
+  "caseVersion": 2,
+  "author": "RAI Inference Lab contributors",
+  "license": "Original project-local synthetic content (no third-party material)",
+  "reviewStatus": "draft_review",
+  "createdAt": "2026-12-28",
+  "updatedAt": "2026-12-29",
+  "caseId": "ro-coding-sumeven-01",
+  "language": "ro",
+  "category": "coding",
+  "title": "Funcția sumEven",
+  "prompt": "Scrie o funcție JavaScript numită sumEven(numbers) care returnează suma numerelor pare dintr-un tablou de numere întregi. Răspunde doar cu codul funcției, fără explicații.",
+  "maxOutputTokens": 512,
+  "parameters": {
+    "temperature": 0,
+    "topP": 1,
+    "seed": 104
+  },
+  "gradingMode": "human",
+  "notes": "Execuția automată a JavaScript este dezactivată. Codul trimis nu este niciodată executat; este necesară evaluarea manuală până când există un sistem de execuție izolat revizuit independent.",
+  "tags": [
+    "coding",
+    "javascript",
+    "human-review"
+  ],
+  "difficulty": "easy",
+  "rubric": {
+    "criteria": [
+      {
+        "id": "function-signature",
+        "description": "Definește o funcție numită sumEven(numbers), conform cerinței."
+      },
+      {
+        "id": "even-number-sum",
+        "description": "Returnează suma numerelor întregi pare pentru intrări obișnuite (inspecție manuală; codul trimis nu este niciodată executat)."
+      },
+      {
+        "id": "edge-inputs",
+        "description": "Tratează corect prin inspecție numerele pare negative, zero și tabloul gol."
+      },
+      {
+        "id": "instruction-adherence",
+        "description": "Oferă doar codul funcției, fără explicații suplimentare."
+      }
+    ],
+    "instructions": "Evaluare manuală exclusivă: nu executați codul trimis. Verificați fiecare criteriu, marcați da/nu și notați o justificare scurtă."
+  }
+}

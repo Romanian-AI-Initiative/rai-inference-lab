@@ -1,0 +1,34 @@
+{
+  "schemaVersion": "1",
+  "corpusVersion": "0.1",
+  "caseVersion": 1,
+  "author": "RAI Inference Lab contributors",
+  "license": "Original project-local synthetic content (no third-party material)",
+  "reviewStatus": "draft_review",
+  "createdAt": "2026-12-28",
+  "updatedAt": "2026-12-28",
+  "caseId": "ro-math-train-01",
+  "language": "ro",
+  "category": "mathematics",
+  "title": "Viteza medie a trenului",
+  "prompt": "Un tren parcurge 180 km în 2 ore și 15 minute. Care este viteza sa medie în km/h? Răspunde doar cu numărul.",
+  "maxOutputTokens": 128,
+  "parameters": {
+    "temperature": 0,
+    "topP": 1,
+    "seed": 102
+  },
+  "gradingMode": "deterministic",
+  "grader": {
+    "type": "numeric",
+    "expected": 80,
+    "tolerance": 0.01
+  },
+  "notes": "2 ore și 15 minute = 2,25 ore; 180 / 2,25 = 80 km/h.",
+  "tags": [
+    "mathematics",
+    "arithmetic",
+    "deterministic"
+  ],
+  "difficulty": "easy"
+}

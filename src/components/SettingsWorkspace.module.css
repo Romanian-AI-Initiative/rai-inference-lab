@@ -1,0 +1,54 @@
+.twoColumn {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 18px;
+  align-items: start;
+}
+
+.twoColumn > * {
+  min-width: 0;
+}
+
+.providerGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 14px;
+}
+
+.providerCard {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: rgba(5, 8, 17, 0.38);
+}
+
+.providerHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.providerHead h3 {
+  font-size: 14px;
+  font-weight: 650;
+}
+
+@media (max-width: 720px) {
+  .twoColumn {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .providerGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.spanAll {
+  grid-column: 1 / -1;
+}

@@ -1,0 +1,42 @@
+{
+  "schemaVersion": "1",
+  "corpusVersion": "0.1",
+  "caseVersion": 1,
+  "author": "RAI Inference Lab contributors",
+  "license": "Original project-local synthetic content (no third-party material)",
+  "reviewStatus": "draft_review",
+  "createdAt": "2026-12-28",
+  "updatedAt": "2026-12-28",
+  "caseId": "en-instruction-list-01",
+  "language": "en",
+  "category": "instruction_following",
+  "title": "Exact numbered list",
+  "prompt": "Write exactly three numbered lines “1.”, “2.” and “3.” containing, in this order, the words “alpha”, “beta” and “gamma”. Do not add any other text.",
+  "maxOutputTokens": 128,
+  "parameters": {
+    "temperature": 0,
+    "topP": 1,
+    "seed": 203
+  },
+  "gradingMode": "deterministic",
+  "grader": {
+    "type": "must_include_all",
+    "phrases": [
+      "1.",
+      "alpha",
+      "2.",
+      "beta",
+      "3.",
+      "gamma"
+    ],
+    "ordered": true,
+    "caseInsensitive": true
+  },
+  "notes": "Checks ordering and absence of extra commentary; all phrases must appear in order.",
+  "tags": [
+    "instruction-following",
+    "format",
+    "deterministic"
+  ],
+  "difficulty": "easy"
+}

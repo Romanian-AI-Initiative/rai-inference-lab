@@ -1,0 +1,34 @@
+{
+  "schemaVersion": "1",
+  "corpusVersion": "0.1",
+  "caseVersion": 1,
+  "author": "RAI Inference Lab contributors",
+  "license": "Original project-local synthetic content (no third-party material)",
+  "reviewStatus": "draft_review",
+  "createdAt": "2026-12-28",
+  "updatedAt": "2026-12-28",
+  "caseId": "ro-logic-series-01",
+  "language": "ro",
+  "category": "logic",
+  "title": "Serie logică",
+  "prompt": "Continuă seria logică: 2, 6, 12, 20, 30, ?. Răspunde doar cu numărul care lipsește.",
+  "maxOutputTokens": 128,
+  "parameters": {
+    "temperature": 0,
+    "topP": 1,
+    "seed": 101
+  },
+  "gradingMode": "deterministic",
+  "grader": {
+    "type": "numeric",
+    "expected": 42,
+    "tolerance": 0.001
+  },
+  "notes": "Diferențele cresc cu 2: 4, 6, 8, 10, 12; 30 + 12 = 42.",
+  "tags": [
+    "logic",
+    "sequence",
+    "deterministic"
+  ],
+  "difficulty": "easy"
+}

@@ -1,0 +1,50 @@
+{
+  "schemaVersion": "1",
+  "corpusVersion": "0.1",
+  "caseVersion": 2,
+  "author": "RAI Inference Lab contributors",
+  "license": "Original project-local synthetic content (no third-party material)",
+  "reviewStatus": "draft_review",
+  "createdAt": "2026-12-28",
+  "updatedAt": "2026-12-29",
+  "caseId": "en-coding-sumeven-01",
+  "language": "en",
+  "category": "coding",
+  "title": "sumEven function",
+  "prompt": "Write a JavaScript function named sumEven(numbers) that returns the sum of the even numbers in an array of integers. Answer with the function code only, without explanations.",
+  "maxOutputTokens": 512,
+  "parameters": {
+    "temperature": 0,
+    "topP": 1,
+    "seed": 204
+  },
+  "gradingMode": "human",
+  "notes": "Automatic JavaScript execution is disabled. Coding submissions are never executed; manual review is required until an independently reviewed isolated execution system exists.",
+  "tags": [
+    "coding",
+    "javascript",
+    "human-review"
+  ],
+  "difficulty": "easy",
+  "rubric": {
+    "criteria": [
+      {
+        "id": "function-signature",
+        "description": "Defines a function named sumEven(numbers) as requested."
+      },
+      {
+        "id": "even-number-sum",
+        "description": "Returns the sum of even integers for ordinary inputs (manual inspection; the submitted code is never executed)."
+      },
+      {
+        "id": "edge-inputs",
+        "description": "Handles negative even numbers, zero and an empty array correctly by inspection."
+      },
+      {
+        "id": "instruction-adherence",
+        "description": "Provides the function code only, without extra explanation."
+      }
+    ],
+    "instructions": "Manual review only: do not execute the submitted code. Inspect it against each criterion, mark yes/no and record a short rationale."
+  }
+}
