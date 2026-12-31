@@ -58,6 +58,7 @@ export interface GatewayCatalogueModel {
 }
 
 export interface GatewayLimits {
+  maxPrefixBytes?: number
   maxOutputTokens: number
   defaultMaxTokens: number
 }
@@ -82,6 +83,8 @@ export interface GatewaySnapshot {
   providersReachable: number
  /** Server-authoritative inference limits; null when unavailable (offline or legacy gateway). */
   limits: GatewayLimits | null
+ /** Server-authoritative default completion model (null = legacy first-eligible fallback). */
+  defaultCompletionModel: string | null
  /** True when /api/health answered, even if no provider is reachable. */
   gatewayReachable: boolean
   requireResidentModel: boolean
@@ -103,6 +106,7 @@ export const OFFLINE_SNAPSHOT: GatewaySnapshot = {
   inferenceEnabled: false,
   providersReachable: 0,
   limits: null,
+  defaultCompletionModel: null,
   gatewayReachable: false,
   requireResidentModel: false,
   providers: [],
@@ -118,13 +122,15 @@ export function parseGatewayLimits(value: unknown): GatewayLimits | null {
   if (
     typeof max !== 'number' ||
     !Number.isInteger(max) ||
-    max < LAB_TOKEN_STEP ||
+    max < 1 ||
     max > CLIENT_MAX_OUTPUT_TOKENS
   ) {
     return null
   }
   if (typeof def !== 'number' || !Number.isInteger(def) || def < 1 || def > max) return null
-  return { maxOutputTokens: max, defaultMaxTokens: def }
+  const bytes = value.maxPrefixBytes
+  return { maxOutputTokens: max, defaultMaxTokens: def,
+    ...(typeof bytes === 'number' && Number.isSafeInteger(bytes) && bytes > 0 ? { maxPrefixBytes: bytes } : {}) }
 }
 
 function gcd(a: number, b: number): number {
@@ -148,8 +154,10 @@ export interface LabTokenLimits {
 /**
  * Resolves the Lab max-token slider range from server limits. The slider step
  * is chosen so the exact server ceiling and the aligned server default are
- * both reachable; malformed or sub-128 limits defensively fall back to the
- * approved client defaults. Server-side enforcement is unchanged.
+ * both reachable. Smaller valid server ceilings (for example the approved
+ * private 32-token cap) are honored exactly with a 1-token step; only
+ * malformed limits fall back to the approved client defaults. Server-side
+ * enforcement is unchanged.
  */
 export function resolveLabTokenLimits(limits: GatewayLimits | null): LabTokenLimits {
   const fallback: LabTokenLimits = {
@@ -163,7 +171,15 @@ export function resolveLabTokenLimits(limits: GatewayLimits | null): LabTokenLim
     return fallback
   }
   const rawMax = Math.floor(limits.maxOutputTokens)
-  if (rawMax < LAB_TOKEN_STEP) return fallback
+  if (rawMax < 1 || rawMax > CLIENT_MAX_OUTPUT_TOKENS) return fallback
+  if (rawMax < LAB_TOKEN_STEP) {
+    return {
+      min: 1,
+      max: rawMax,
+      step: 1,
+      default: Math.min(Math.max(1, Math.floor(limits.defaultMaxTokens)), rawMax),
+    }
+  }
   const max = Math.min(CLIENT_MAX_OUTPUT_TOKENS, rawMax)
   const width = max - LAB_TOKEN_STEP
   const step = width === 0 ? LAB_TOKEN_STEP : gcd(LAB_TOKEN_STEP, width)
@@ -386,6 +402,11 @@ export async function fetchGatewaySnapshot(
       providers,
       checkedAt: typeof health.checkedAt === 'string' && health.checkedAt !== '' ? health.checkedAt : null,
       limits: parseGatewayLimits(health.limits),
+      defaultCompletionModel:
+        typeof health.defaultCompletionModel === 'string' &&
+        /^[a-z0-9-]+:.+$/.test(health.defaultCompletionModel)
+          ? health.defaultCompletionModel
+          : null,
     }
 
     let models: GatewayModel[] = []

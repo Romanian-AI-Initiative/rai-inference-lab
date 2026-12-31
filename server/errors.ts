@@ -13,6 +13,7 @@ export type GatewayErrorCode =
   | 'not_found'
   | 'inference_disabled'
   | 'overloaded'
+  | 'quota_exceeded'
   | 'model_not_found'
   | 'model_not_ready'
   | 'blocked_destination'
@@ -41,6 +42,7 @@ const STATUS_BY_CODE: Record<GatewayErrorCode, number> = {
   not_found: 404,
   inference_disabled: 503,
   overloaded: 429,
+  quota_exceeded: 429,
   model_not_found: 404,
   model_not_ready: 409,
   blocked_destination: 502,

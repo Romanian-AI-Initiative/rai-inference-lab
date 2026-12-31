@@ -6,19 +6,45 @@ import styles from './TopHeader.module.css'
 
 interface TopHeaderProps {
   mode: WorkspaceMode
-  gatewayOnline: boolean
+  gatewayReachable: boolean
+  inferenceEnabled: boolean
+  providersReachable: number
   modelCount: number
 }
 
-export function TopHeader({ mode, gatewayOnline, modelCount }: TopHeaderProps) {
+export function TopHeader({
+  mode,
+  gatewayReachable,
+  inferenceEnabled,
+  providersReachable,
+  modelCount,
+}: TopHeaderProps) {
   const { language, setLanguage, t } = useLanguage()
   const auth = useAuthSession()
   const authLogin =
     auth.session?.authRequired === true && auth.session.authenticated ? auth.session.login : null
-  const modelLabel = gatewayOnline
+  const modelLabel = gatewayReachable
     ? t.common.discovered(modelCount)
     : t.common.noModel
-  const statusLabel = gatewayOnline ? t.common.connected : t.common.disconnected
+  const statusLabel = gatewayReachable ? t.common.connected : t.common.disconnected
+  const inferenceLabel = !gatewayReachable
+    ? t.common.inferenceUnavailable
+    : inferenceEnabled
+      ? t.common.inferenceOn
+      : t.common.inferenceOff
+  const inferenceState = !gatewayReachable ? 'unavailable' : inferenceEnabled ? 'enabled' : 'disabled'
+  const providerState = !gatewayReachable
+    ? 'unknown'
+    : providersReachable > 0
+      ? 'connected'
+      : 'disconnected'
+  const providerLabel =
+    providerState === 'connected'
+      ? t.common.providerConnected
+      : providerState === 'unknown'
+        ? t.common.providerUnknown
+        : t.common.providerDisconnected
+  const providerFailure = gatewayReachable && inferenceEnabled && providerState !== 'connected'
 
   return (
     <header className={styles.header}>
@@ -35,25 +61,55 @@ export function TopHeader({ mode, gatewayOnline, modelCount }: TopHeaderProps) {
       <div className={styles.statusCluster}>
         <span
           className={styles.chip}
-          title={
-            gatewayOnline
-              ? t.common.onlineHint
-              : t.common.offlineHint
-          }
+          title={gatewayReachable ? t.common.onlineHint : t.common.offlineHint}
+          data-models={gatewayReachable ? 'reported' : 'unknown'}
         >
           <CpuIcon size={15} />
           {modelLabel}
         </span>
         <span
-          className={`${styles.chip} ${gatewayOnline ? styles.onlineChip : styles.offlineChip}`}
+          className={`${styles.chip} ${gatewayReachable && inferenceEnabled ? styles.onlineChip : ''}`}
+          title={inferenceLabel}
           role="status"
-          aria-label={
-            gatewayOnline
-              ? t.common.onlineStatus
-              : t.common.offlineStatus
-          }
+          data-inference={inferenceState}
         >
-          <span className={gatewayOnline ? styles.onlineDot : styles.offlineDot} aria-hidden="true" />
+          <span
+            className={gatewayReachable && inferenceEnabled ? styles.onlineDot : styles.neutralDot}
+            aria-hidden="true"
+          />
+          {inferenceLabel}
+        </span>
+        <span
+          className={`${styles.chip} ${
+            providerState === 'connected'
+              ? styles.onlineChip
+              : providerFailure
+                ? styles.offlineChip
+                : ''
+          }`}
+          title={providerLabel}
+          role="status"
+          data-providers={providerState}
+        >
+          <span
+            className={
+              providerState === 'connected'
+                ? styles.onlineDot
+                : providerFailure
+                  ? styles.offlineDot
+                  : styles.neutralDot
+            }
+            aria-hidden="true"
+          />
+          {providerLabel}
+        </span>
+        <span
+          className={`${styles.chip} ${gatewayReachable ? styles.onlineChip : styles.offlineChip}`}
+          role="status"
+          data-gateway={gatewayReachable ? 'online' : 'offline'}
+          aria-label={gatewayReachable ? t.common.onlineStatus : t.common.offlineStatus}
+        >
+          <span className={gatewayReachable ? styles.onlineDot : styles.offlineDot} aria-hidden="true" />
           {statusLabel}
         </span>
         {authLogin !== null ? (

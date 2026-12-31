@@ -3,6 +3,8 @@ import { errorText } from '../i18n/errors'
 import { tokens } from '../i18n/format'
 import { useLanguage } from '../i18n/useLanguage'
 import {
+  DEFAULT_COMPLETION_MODEL_LABEL,
+  DEFAULT_COMPLETION_MODEL_REF,
   completionParameters,
   type CompletionParams,
 } from '../lib/completion'
@@ -37,6 +39,7 @@ import completionStyles from './CompletionWorkspace.module.css'
 interface CompletionWorkspaceProps {
   params: CompletionParams
   maxNewTokensLimit: number
+  maxPrefixBytes?: number
   tokenPresets: TokenPresetAvailability
   paramsAreDefault: boolean
   seedInvalid: boolean
@@ -47,6 +50,7 @@ interface CompletionWorkspaceProps {
   onPromptChange: (value: string) => void
   onClearPrompt: () => void
   gatewayOnline: boolean
+  gatewayReachable: boolean
   inferenceEnabled: boolean
   executionAllowed: boolean
   models: GatewayModel[]
@@ -62,6 +66,7 @@ interface CompletionWorkspaceProps {
 export function CompletionWorkspace({
   params,
   maxNewTokensLimit,
+  maxPrefixBytes,
   tokenPresets,
   paramsAreDefault,
   seedInvalid,
@@ -72,6 +77,7 @@ export function CompletionWorkspace({
   onPromptChange,
   onClearPrompt,
   gatewayOnline,
+  gatewayReachable,
   inferenceEnabled,
   executionAllowed,
   models,
@@ -87,9 +93,16 @@ export function CompletionWorkspace({
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'error'>('idle')
   const completionModels = models.filter(isCompletionEligibleModel)
   const selectedModelInfo = completionModels.find((model) => model.id === selectedModel)
+  const selectedModelMissing = selectedModel !== '' && selectedModelInfo === undefined
+  const selectedModelDisplay =
+    selectedModel === DEFAULT_COMPLETION_MODEL_REF
+      ? `${DEFAULT_COMPLETION_MODEL_LABEL} (${DEFAULT_COMPLETION_MODEL_REF})`
+      : selectedModel
   const isStreaming = completionRun.status === 'streaming'
   const hasOutputPanel = completionRun.status !== 'idle'
-  const canRun = executionAllowed && prompt.trim() !== '' && !seedInvalid && !isStreaming
+  const prefixBytes = maxPrefixBytes === undefined ? 0 : new TextEncoder().encode(prompt).length
+  const tooLong = maxPrefixBytes !== undefined && prefixBytes > maxPrefixBytes
+  const canRun = !tooLong && executionAllowed && prompt.trim() !== '' && !seedInvalid && !isStreaming
   const telemetry = completionRun.telemetry
   const completion = describeCompletion(
     completionRun.finishReason,
@@ -98,43 +111,53 @@ export function CompletionWorkspace({
     language,
   )
 
-  const pageBadge = !gatewayOnline
+  const failure = !gatewayReachable || (inferenceEnabled && !gatewayOnline)
+  const pageBadge = !gatewayReachable
     ? { tone: 'locked' as const, label: t.textCompletion.offline }
-    : inferenceEnabled
-      ? { tone: 'local' as const, label: t.textCompletion.enabled }
-      : { tone: 'locked' as const, label: t.textCompletion.approval }
+    : !inferenceEnabled
+      ? { tone: 'neutral' as const, label: t.textCompletion.approval }
+      : !gatewayOnline
+        ? { tone: 'locked' as const, label: t.textCompletion.offline }
+        : { tone: 'local' as const, label: t.textCompletion.enabled }
 
-  const subtitle = !gatewayOnline
+  const subtitle = !gatewayReachable
     ? t.textCompletion.introOffline
-    : inferenceEnabled
-      ? t.textCompletion.introReady
-      : t.textCompletion.introLocked
+    : !inferenceEnabled
+      ? t.textCompletion.introLocked
+      : !gatewayOnline
+        ? t.textCompletion.introOffline
+        : t.textCompletion.introReady
 
   const executionBadge = isStreaming
     ? { tone: 'local' as const, label: t.textCompletion.running }
     : executionAllowed
       ? { tone: 'local' as const, label: t.textCompletion.ready }
-      : { tone: 'locked' as const, label: t.textCompletion.unavailable }
+      : { tone: failure ? ('locked' as const) : ('neutral' as const), label: t.textCompletion.unavailable }
 
-  const runMeta = !gatewayOnline
+  const runMeta = !gatewayReachable
     ? t.textCompletion.offline
     : !inferenceEnabled
       ? selectedModelInfo !== undefined
         ? t.lab.selectedLocked(selectedModelInfo.label)
         : t.lab.locked
-      : !executionAllowed
-        ? t.lab.select
-        : selectedModelInfo !== undefined
-          ? t.lab.selected(selectedModelInfo.label)
-          : t.textCompletion.noCompatibleModel
+      : !gatewayOnline
+        ? t.textCompletion.offline
+        : !executionAllowed
+          ? selectedModelMissing
+            ? t.textCompletion.modelUnavailable(selectedModelDisplay)
+            : t.lab.select
+          : selectedModelInfo !== undefined
+            ? t.lab.selected(selectedModelInfo.label)
+            : t.textCompletion.noCompatibleModel
+  const runMetaTone = executionAllowed ? 'ready' : failure ? 'warning' : 'info'
 
-  const warningText = !gatewayOnline
+  const warningText = !gatewayReachable
     ? t.textCompletion.warnOffline
     : !inferenceEnabled
       ? t.textCompletion.warnLocked
-      : !executionAllowed
-        ? t.textCompletion.warnIncompatible
-        : ''
+      : !gatewayOnline
+        ? t.textCompletion.warnOffline
+        : t.textCompletion.warnIncompatible
 
   const infoText = isStreaming
     ? t.textCompletion.outputStreamingHint
@@ -238,20 +261,27 @@ export function CompletionWorkspace({
               <select
                 id="completion-model-select"
                 className={styles.modelSelect}
-                value={completionModels.some((model) => model.id === selectedModel) ? selectedModel : ''}
+                value={selectedModelInfo !== undefined ? selectedModel : ''}
                 onChange={(event) => onSelectedModelChange(event.target.value)}
                 disabled={isStreaming || completionModels.length === 0}
               >
-                {completionModels.length === 0 ? (
-                  <option value="">{t.textCompletion.noCompatibleModel}</option>
-                ) : (
-                  completionModels.map((model) => (
-                    <option key={model.id} value={model.id}>
-                      {model.label} · {providerLabel(model.provider)}
-                    </option>
-                  ))
+                {selectedModelMissing && (
+                  <option value="">{t.textCompletion.modelUnavailable(selectedModelDisplay)}</option>
                 )}
+                {completionModels.length === 0 && !selectedModelMissing && (
+                  <option value="">{t.textCompletion.noCompatibleModel}</option>
+                )}
+                {completionModels.map((model) => (
+                  <option key={model.id} value={model.id}>
+                    {model.label} · {providerLabel(model.provider)}
+                  </option>
+                ))}
               </select>
+              {selectedModelMissing && (
+                <p className={styles.fieldHint} role="status" data-tone="warning">
+                  {t.textCompletion.modelUnavailableHint(selectedModelDisplay)}
+                </p>
+              )}
               <p className={styles.fieldHint}>{t.textCompletion.modelHint}</p>
             </div>
 
@@ -300,10 +330,12 @@ export function CompletionWorkspace({
                 value={prompt}
                 onChange={(event) => onPromptChange(event.target.value)}
                 disabled={isStreaming}
+                aria-invalid={tooLong}
                 aria-describedby="completion-prompt-hint"
               />
               <p id="completion-prompt-hint" className={styles.fieldHint}>
-                {t.textCompletion.promptHint}
+                {t.textCompletion.promptHint}{' '}
+                {maxPrefixBytes !== undefined && <strong>{prefixBytes} / {maxPrefixBytes} {language === 'ro' ? 'octeți' : 'bytes'} UTF-8</strong>}
               </p>
             </div>
 
@@ -413,20 +445,33 @@ export function CompletionWorkspace({
                   {t.textCompletion.generate}
                 </button>
               )}
-              <span className={styles.runMeta}>
+              <span
+                className={`${styles.runMeta} ${
+                  runMetaTone === 'warning'
+                    ? styles.runMetaWarning
+                    : runMetaTone === 'ready'
+                      ? styles.runMetaReady
+                      : ''
+                }`}
+                data-tone={runMetaTone}
+              >
                 <CpuIcon size={14} />
                 {runMeta}
               </span>
             </div>
 
             {executionAllowed ? (
-              <p id="completion-execution-hint" className={styles.executionInfo}>
+              <p id="completion-execution-hint" className={styles.executionInfo} data-tone="ready">
                 <InfoIcon size={15} />
                 <span>{infoText}</span>
               </p>
             ) : (
-              <p id="completion-execution-hint" className={styles.executionHint}>
-                <LockIcon size={15} />
+              <p
+                id="completion-execution-hint"
+                className={failure ? styles.executionHint : styles.executionHintInfo}
+                data-tone={failure ? 'warning' : 'info'}
+              >
+                {failure ? <LockIcon size={15} /> : <InfoIcon size={15} />}
                 <span>{warningText}</span>
               </p>
             )}

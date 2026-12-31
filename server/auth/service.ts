@@ -11,7 +11,7 @@ import {
   STATE_COOKIE,
 } from './cookies.ts'
 import { GITHUB_AUTHORIZE_URL, GITHUB_OAUTH_SCOPE, type GitHubAuthClient } from './github.ts'
-import { AUTH_PAGE_HEADERS, renderLoginPage } from './loginPage.ts'
+import { AUTH_PAGE_HEADERS, loginLanguage, renderLoginPage } from './loginPage.ts'
 import { AuthSessionStore, timingSafeStringEqual, type AuthSession } from './sessionStore.ts'
 
 const STATE_COOKIE_MAX_AGE_SECONDS = 600
@@ -212,11 +212,18 @@ export class AuthService {
     const url = requestUrl(req)
     const errorParam = url.searchParams.get('error')
     const session = this.sessionFromRequest(req)
-    if (session !== null && errorParam === null) {
+    if (session !== null && (errorParam === null || errorParam === 'session_required')) {
       this.redirect(res, '/', cors)
       return
     }
-    this.sendHtml(res, 200, renderLoginPage(errorParam, this.config.githubOrg), cors)
+    // A session_required redirect with no session cookie is a normal
+    // unauthenticated visit. Only a presented but invalid session cookie is
+    // reported as no longer active (neutral notice, not an error banner).
+    const staleSession =
+      session === null && (parseCookieHeader(req.headers.cookie)[SESSION_COOKIE] ?? '') !== ''
+    const { language, cookie } = loginLanguage(url.searchParams, req.headers.cookie)
+    if (cookie) this.appendSetCookie(res, [cookie])
+    this.sendHtml(res, 200, renderLoginPage(errorParam, this.config.githubOrg, language, staleSession), cors)
   }
 
   private handleStart(req: IncomingMessage, res: ServerResponse, cors: Record<string, string>): void {

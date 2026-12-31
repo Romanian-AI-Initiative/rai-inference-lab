@@ -36,6 +36,8 @@ export interface AdapterModelMetadata {
 export interface AdapterModelInfo {
  /** Provider-native model identifier. The gateway namespaces it for the frontend. */
   id: string
+ /** Optional provider-approved human-readable label; defaults to the model id. */
+  label?: string
   capabilities: AdapterModelCapabilities
  /**
  * ready — residency positively confirmed by the provider;

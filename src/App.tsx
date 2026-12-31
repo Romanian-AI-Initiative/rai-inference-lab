@@ -10,13 +10,14 @@ import { ResultsWorkspace } from './components/ResultsWorkspace'
 import { SettingsWorkspace } from './components/SettingsWorkspace'
 import { Sidebar } from './components/Sidebar'
 import { TopHeader } from './components/TopHeader'
-import { findCompletionEligibleModel, findEligibleModel, isCompletionEligibleModel, resolveLabMaxTokensValue, resolveLabTokenLimits } from './lib/gateway'
+import { findEligibleModel, resolveLabMaxTokensValue, resolveLabTokenLimits } from './lib/gateway'
 import { DEFAULT_LAB_PARAMS, type LabParams } from './lib/lab'
 import {
   DEFAULT_COMPLETION_PARAMS,
   completionMaxNewTokensLimit,
   completionParamsAreDefault,
   parseCompletionSeed,
+  resolveCompletionSelection,
   type CompletionParams,
 } from './lib/completion'
 import { resolveTokenPresets } from './lib/tokenPresets'
@@ -37,7 +38,8 @@ function App() {
   const labRun = useLabRun()
   const completionRun = useCompletionRun()
   const gatewayOnline = gateway.status === 'online'
-  const runHistory = useRunHistory(mode === 'results' || mode === 'reports', gatewayOnline)
+  const gatewayReachable = gateway.gatewayReachable
+  const runHistory = useRunHistory(mode === 'results' || mode === 'reports', gateway.gatewayReachable)
 
   const [chatDraft, setChatDraft] = useState('')
   const [labParams, setLabParams] = useState<LabParams>(DEFAULT_LAB_PARAMS)
@@ -55,15 +57,13 @@ function App() {
     : (gateway.models[0]?.id ?? '')
   const selectedModelInfo = findEligibleModel(gateway.models, effectiveSelectedModel)
 
-  const effectiveCompletionModel = gateway.models.some(
-    (model) => model.id === selectedCompletionModel && isCompletionEligibleModel(model),
-  )
-    ? selectedCompletionModel
-    : (gateway.models.find(isCompletionEligibleModel)?.id ?? '')
-  const selectedCompletionInfo = findCompletionEligibleModel(
+  const completionSelection = resolveCompletionSelection(
     gateway.models,
-    effectiveCompletionModel,
+    selectedCompletionModel,
+    gateway.defaultCompletionModel,
   )
+  const effectiveCompletionModel = completionSelection.requestedModel
+  const selectedCompletionInfo = completionSelection.selectedModel
 
  // Approval gate: authorisation is server-derived only. inferenceEnabled comes
  // exclusively from the gateway's /api/health response — never from URL
@@ -175,6 +175,7 @@ function App() {
           draft={chatDraft}
           onDraftChange={setChatDraft}
           gatewayOnline={gatewayOnline}
+          gatewayReachable={gatewayReachable}
           inferenceEnabled={gateway.inferenceEnabled}
           executionAllowed={executionAllowed}
           models={gateway.models}
@@ -193,6 +194,7 @@ function App() {
         <CompletionWorkspace
           params={effectiveCompletionParams}
           maxNewTokensLimit={completionLimit}
+          maxPrefixBytes={gateway.limits?.maxPrefixBytes}
           tokenPresets={completionTokenPresets}
           paramsAreDefault={completionParamsAreDefault(completionParams)}
           seedInvalid={completionSeedInvalid}
@@ -205,6 +207,7 @@ function App() {
           onPromptChange={setCompletionDraft}
           onClearPrompt={() => setCompletionDraft('')}
           gatewayOnline={gatewayOnline}
+          gatewayReachable={gatewayReachable}
           inferenceEnabled={gateway.inferenceEnabled}
           executionAllowed={completionExecutionAllowed}
           models={gateway.models}
@@ -231,6 +234,7 @@ function App() {
           onResetParams={handleResetParams}
           onPromptChange={setLabPrompt}
           gatewayOnline={gatewayOnline}
+          gatewayReachable={gatewayReachable}
           inferenceEnabled={gateway.inferenceEnabled}
           executionAllowed={executionAllowed}
           models={gateway.models}
@@ -248,7 +252,7 @@ function App() {
       workspace = (
         <ModelLibrary
           gatewayOnline={gatewayOnline}
-          gatewayReachable={gateway.gatewayReachable}
+          gatewayReachable={gatewayReachable}
           gatewayLoading={gateway.loading}
           inferenceEnabled={gateway.inferenceEnabled}
           requireResidentModel={gateway.requireResidentModel}
@@ -265,7 +269,7 @@ function App() {
     case 'benchmark':
       workspace = (
         <BenchmarkWorkspace
-          gatewayOnline={gatewayOnline}
+          gatewayOnline={gateway.gatewayReachable}
           gatewayLoading={gateway.loading}
           models={gateway.models}
           selectedModel={effectiveSelectedModel}
@@ -276,12 +280,13 @@ function App() {
       )
       break
     case 'reports':
-      workspace = <ReportsWorkspace gatewayOnline={gatewayOnline} history={runHistory} />
+      workspace = <ReportsWorkspace gatewayOnline={gateway.gatewayReachable} history={runHistory} />
       break
     case 'settings':
       workspace = (
         <SettingsWorkspace
-          gatewayOnline={gatewayOnline}
+          hasModels={gateway.models.length > 0}
+          gatewayOnline={gateway.gatewayReachable}
           gatewayLoading={gateway.loading}
           gatewayCheckedAt={gateway.checkedAt}
           onRefreshGateway={gateway.refresh}
@@ -289,7 +294,7 @@ function App() {
       )
       break
     default:
-      workspace = <ResultsWorkspace gatewayOnline={gatewayOnline} history={runHistory} />
+      workspace = <ResultsWorkspace gatewayOnline={gateway.gatewayReachable} history={runHistory} />
       break
   }
 
@@ -302,7 +307,13 @@ function App() {
       <Sidebar activeMode={mode} />
 
       <div className={styles.main}>
-        <TopHeader mode={mode} gatewayOnline={gatewayOnline} modelCount={gateway.models.length} />
+        <TopHeader
+          mode={mode}
+          gatewayReachable={gatewayReachable}
+          inferenceEnabled={gateway.inferenceEnabled}
+          providersReachable={gateway.providersReachable}
+          modelCount={gateway.models.length}
+        />
         <main id="workspace-main" ref={mainRef} className={styles.content} tabIndex={-1}>
           {workspace}
         </main>

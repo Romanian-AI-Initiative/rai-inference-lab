@@ -80,6 +80,14 @@
   animation: pulse 2.4s ease-in-out infinite;
 }
 
+.neutralDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  box-shadow: 0 0 0 3px rgba(148, 163, 184, 0.12);
+}
+
 .onlineChip {
   border-color: rgba(34, 211, 238, 0.3);
   background: rgba(34, 211, 238, 0.08);

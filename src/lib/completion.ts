@@ -1,7 +1,12 @@
 import { messages } from '../i18n/messages.ts'
 import type { Language } from './uiPreferences.ts'
 import { locales } from '../i18n/format.ts'
-import type { GatewayLimits } from './gateway.ts'
+import {
+  findCompletionEligibleModel,
+  isCompletionEligibleModel,
+  type GatewayLimits,
+  type GatewayModel,
+} from './gateway.ts'
 
 export interface CompletionParams {
   temperature: number
@@ -18,7 +23,40 @@ export const DEFAULT_COMPLETION_PARAMS: CompletionParams = {
   seed: '',
 }
 
+export const DEFAULT_COMPLETION_MODEL_REF = 'ollama:rai-150m-base:latest'
+export const DEFAULT_COMPLETION_MODEL_LABEL = 'RAI 150M Base — Experimental'
 export const COMPLETION_MAX_NEW_TOKENS_CEILING = 4096
+
+export interface CompletionModelSelection {
+  requestedModel: string
+  selectedModel: GatewayModel | undefined
+  defaultUnavailable: boolean
+}
+
+/**
+ * Resolves the completion model strictly from server-discovered models.
+ * When a server-authoritative default is present it is used even if missing,
+ * so the UI shows an explicit unavailable state instead of silently switching.
+ */
+export function resolveCompletionSelection(
+  models: GatewayModel[],
+  selectedModel: string,
+  defaultModel: string | null,
+): CompletionModelSelection {
+  if (selectedModel !== '') {
+    return {
+      requestedModel: selectedModel,
+      selectedModel: findCompletionEligibleModel(models, selectedModel),
+      defaultUnavailable: false,
+    }
+  }
+  if (defaultModel !== null && defaultModel !== '') {
+    const selected = findCompletionEligibleModel(models, defaultModel)
+    return { requestedModel: defaultModel, selectedModel: selected, defaultUnavailable: selected === undefined }
+  }
+  const first = models.find(isCompletionEligibleModel)
+  return { requestedModel: first?.id ?? '', selectedModel: first, defaultUnavailable: false }
+}
 export const COMPLETION_SEED_MAX = 2147483647
 
 export interface CompletionParameterDefinition {

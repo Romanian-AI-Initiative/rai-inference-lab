@@ -24,7 +24,6 @@ export interface TokenPresetAvailability {
 }
 
 const CLIENT_PRESET_CEILING = 4096
-const MIN_TOKENS = 128
 
 /** Verified context limit for a model, preferring the loaded context when reported. */
 export function modelContextLimit(model: GatewayModel | null | undefined): number | null {
@@ -55,7 +54,7 @@ export function resolveTokenPresets(
   const ceiling =
     limits !== null &&
     Number.isInteger(limits.maxOutputTokens) &&
-    limits.maxOutputTokens >= MIN_TOKENS
+    limits.maxOutputTokens >= 1
       ? Math.min(limits.maxOutputTokens, CLIENT_PRESET_CEILING)
       : CLIENT_PRESET_CEILING
   const contextLimit = modelContextLimit(model)

@@ -79,3 +79,28 @@ test('public branding, attribution and licence metadata are consistent', () => {
   assert.equal(pkg.private, true)
   assert.equal(pkg.author, 'Andrei Cosma')
 })
+
+test('preview terminology and status labels stay accurate outside a local deployment', () => {
+  assert.equal(ro.chat.preview, 'Versiune de previzualizare')
+  assert.equal(en.chat.preview, 'Preview version')
+  for (const text of [
+    ro.chat.preview,
+    en.chat.preview,
+    ro.chat.introOffline,
+    en.chat.introOffline,
+    ro.common.description,
+    en.common.description,
+  ]) {
+    assert.doesNotMatch(text, /\blocal\b|\blocale\b/i)
+  }
+  assert.equal(ro.common.inferenceOn, 'Inferență activată')
+  assert.equal(en.common.inferenceOn, 'Inference enabled')
+  assert.equal(ro.common.inferenceOff, 'Inferență dezactivată')
+  assert.equal(en.common.inferenceOff, 'Inference disabled')
+  assert.equal(ro.common.providerConnected, 'Furnizor conectat')
+  assert.equal(en.common.providerConnected, 'Provider connected')
+  assert.equal(ro.common.providerDisconnected, 'Furnizor deconectat')
+  assert.equal(en.common.providerDisconnected, 'Provider disconnected')
+  assert.match(ro.models.disabledNotice, /Inferența este dezactivată/)
+  assert.match(en.models.disabledNotice, /Inference is disabled/)
+})

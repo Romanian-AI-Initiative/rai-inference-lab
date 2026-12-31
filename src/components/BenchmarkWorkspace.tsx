@@ -298,7 +298,7 @@ export function BenchmarkWorkspace({
           </header>
           <div className={kit.cardBody}>
             <p className={kit.emptyState} role="status">
-              {t.benchmark.offlineIntro} <code>npm run gateway</code>{t.benchmark.offlineEnd}
+              {t.settings.noConnection}{t.benchmark.offlineEnd}
             </p>
           </div>
         </section>

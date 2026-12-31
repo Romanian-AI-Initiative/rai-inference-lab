@@ -14,6 +14,7 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { AUTH_PAGE_HEADERS, loginLanguage, renderLoginPage } from '../server/auth/loginPage.ts'
 import { PREVIEW_SECURITY_HEADERS } from '../vite.headers.ts'
 
 const projectRoot = resolve(fileURLToPath(new URL('..', import.meta.url)))
@@ -235,6 +236,7 @@ function mockBenchmarkSuite() {
 function mockSettings() {
   return {
     schemaVersion: 'settings-v1',
+    modelAvailable: !state.offline && !state.missingModel && !state.noModels && !state.providerDown,
     checkedAt: '2026-12-29T00:00:00.000Z',
     gateway: {
       version: '0.1.0',
@@ -242,7 +244,7 @@ function mockSettings() {
       port: 8787,
       nodeVersion: 'v24.22.1',
       loopbackOnly: true,
-      authenticationEnabled: false,
+      authenticationEnabled: state.memberSettings === true,
       allowedOrigins: ['http://localhost:5173', 'http://localhost:4173'],
     },
     inference: {
@@ -251,7 +253,7 @@ function mockSettings() {
       requireResidentModel: false,
       envVar: 'RAI_GATEWAY_ENABLE_INFERENCE',
     },
-    providers: [
+    providers: state.offline ? [] : [
       {
         id: 'ollama',
         label: 'Ollama',
@@ -388,6 +390,8 @@ const MOCK_CATALOGUE = [
 const state = {
 
   offline: false,
+  noModels: false,
+  providerDown: false,
   limits: { maxOutputTokens: 256, defaultMaxTokens: 128 },
   chatScenario: 'basic',
   labScenario: 'basic',
@@ -644,6 +648,7 @@ async function handleApi(req, res, pathname, body) {
     return
   }
   if (pathname === '/api/health') {
+    if (state.gatewayDown) return sendJson(res, 503, {})
     sendJson(res, 200, {
       ok: true,
       service: 'rai-inference-gateway',
@@ -654,23 +659,27 @@ async function handleApi(req, res, pathname, body) {
       offline: state.offline,
       providers: state.offline
         ? []
-        : [
-            { id: 'ollama', reachable: true, latencyMs: 3.4 },
-            { id: 'lmstudio', reachable: true, latencyMs: 2.1 },
-          ],
+        : state.providerDown
+          ? [{ id: 'ollama', reachable: false, latencyMs: null, error: 'connect ECONNREFUSED' }]
+          : [
+              { id: 'ollama', reachable: true, latencyMs: 3.4 },
+              { id: 'lmstudio', reachable: true, latencyMs: 2.1 },
+            ],
       checkedAt: new Date().toISOString(),
     })
     return
   }
   if (pathname === '/api/models') {
     sendJson(res, 200, {
-      models: state.offline ? [] : MOCK_MODELS,
+      models: state.offline || state.noModels || state.providerDown ? [] : MOCK_MODELS,
       providers: state.offline
         ? []
-        : [
-            { id: 'ollama', status: 'ok' },
-            { id: 'lmstudio', status: 'ok' },
-          ],
+        : state.providerDown
+          ? [{ id: 'ollama', status: 'unavailable', error: 'connect ECONNREFUSED' }]
+          : [
+              { id: 'ollama', status: 'ok' },
+              { id: 'lmstudio', status: 'ok' },
+            ],
       catalogue: MOCK_CATALOGUE,
       fetchedAt: new Date().toISOString(),
     })
@@ -820,6 +829,15 @@ async function handleApi(req, res, pathname, body) {
 async function startMockServer() {
   const server = createServer((req, res) => {
     const pathname = (req.url ?? '/').split('?')[0]
+    if (pathname === '/api/auth/login') {
+      const { searchParams } = new URL(req.url, 'http://127.0.0.1')
+      const { language, cookie } = loginLanguage(searchParams, req.headers.cookie)
+      const staleSession = /(?:^|;\s*)__Host-rai_session=[^;]+/.test(req.headers.cookie ?? '')
+      if (cookie) res.setHeader('Set-Cookie', cookie)
+      res.writeHead(200, AUTH_PAGE_HEADERS)
+      res.end(renderLoginPage(searchParams.get('error'), 'Romanian-AI-Initiative', language, staleSession))
+      return
+    }
     if (pathname.startsWith('/api/')) {
       const chunks = []
       req.on('data', (chunk) => chunks.push(chunk))
@@ -1238,6 +1256,7 @@ async function main() {
   try {
     await page.cdp.send('Page.enable')
     await page.cdp.send('Runtime.enable')
+    await page.cdp.send('Network.enable')
     await page.cdp.send('Page.addScriptToEvaluateOnNewDocument', {
       source: `window.__cspViolations = []; document.addEventListener('securitypolicyviolation', (event) => { window.__cspViolations.push(event.violatedDirective + ' ' + event.blockedURI); });`,
     })
@@ -1249,7 +1268,12 @@ async function main() {
     })
 
     const resetScenario = () => {
+      state.gatewayDown = false
+      state.missingModel = false
+      state.memberSettings = false
       state.offline = false
+      state.noModels = false
+      state.providerDown = false
       state.limits = { maxOutputTokens: 256, defaultMaxTokens: 128 }
       state.chatScenario = 'basic'
       state.labScenario = 'basic'
@@ -1306,7 +1330,7 @@ async function main() {
       resetScenario()
       state.offline = true
       await page.navigate('/#/chat')
-      await page.waitFor("document.body.innerText.includes('Deconectat')")
+      await page.waitFor("document.body.innerText.includes('Server conectat')")
       assert.match(await page.bodyText(), /Trimiterea este dezactivată. Serviciul de inferență nu este conectat\./)
       state.offline = false
       state.inferenceEnabled = false
@@ -1375,7 +1399,7 @@ async function main() {
       resetScenario()
       state.offline = true
       await page.navigate('/#/chat')
-      await page.waitFor("document.body.innerText.includes('Offline')", 5000, 'offline chip')
+      await page.waitFor("document.body.innerText.includes('Gateway online')", 5000, 'reachable gateway without provider')
       const text = await page.bodyText()
       assert.ok(text.includes('Sending is disabled — no inference backend is connected.'))
       assert.ok(text.includes('AI Chat'))
@@ -1578,6 +1602,43 @@ async function main() {
       await page.waitFor("document.body.innerText.includes('Stopped — partial output retained')", 5000, 'lab stopped')
     })
 
+    await runTest('completion: private UTF-8 budget counts multibyte input before sending', async () => {
+      resetScenario()
+      state.limits = { maxOutputTokens: 128, defaultMaxTokens: 128, maxPrefixBytes: 512 }
+      await page.navigate('/#/completion')
+      await page.waitFor("document.querySelector('#completion-prompt-hint')?.textContent.includes('512 bytes')", 5000)
+      await page.typeInto('#completion-prompt', 'ș'.repeat(257))
+      assert.equal(await page.evaluate("document.querySelector('#completion-run').disabled"), true)
+      assert.ok((await page.bodyText()).includes('514 / 512 bytes'))
+      assert.equal(state.lastRequest, null)
+    })
+
+    await runTest('completion: approved 32-token server ceiling is honored end-to-end (invalid_request regression)', async () => {
+      resetScenario()
+      state.limits = { maxOutputTokens: 32, defaultMaxTokens: 32, maxPrefixBytes: 512 }
+      await page.navigate('/#/completion')
+      await page.waitFor("document.querySelector('#completion-title') !== null", 6000, 'completion shell')
+      await page.clickSelector('details summary')
+      await page.waitFor("document.querySelector('#completion-max-new-tokens') !== null", 2000, 'advanced completion parameters')
+      const advanced = await page.evaluate(`(() => ({
+        maxNew: document.querySelector('#completion-max-new-tokens').value,
+        maxAttr: document.querySelector('#completion-max-new-tokens').getAttribute('max'),
+        disabledPresets: Array.from(document.querySelectorAll('button')).filter((button) =>
+          ['128', '256', '512', '1024'].includes((button.textContent || '').trim()) && button.disabled).length,
+      }))()`)
+      assert.equal(advanced.maxNew, '32')
+      assert.equal(advanced.maxAttr, '32')
+      assert.equal(advanced.disabledPresets, 4)
+      const prompt = 'România este o țară situată în'
+      await page.typeInto('#completion-prompt', prompt)
+      await page.clickButtonContaining('Generate continuation')
+      await page.waitFor("document.body.innerText.includes('poate ajuta')", 5000, 'completion streamed')
+      await page.waitFor("document.body.innerText.includes('Generation complete.')", 5000, 'completion done')
+      assert.equal(state.lastRequest.kind, 'completion')
+      assert.equal(state.lastRequest.body.prompt, prompt)
+      assert.equal(state.lastRequest.body.parameters.max_new_tokens, 32)
+    })
+
     await runTest('completion: base-model continuation streams with truthful metadata, catalogue and stop', async () => {
       resetScenario()
       await page.navigate('/#/completion')
@@ -1679,7 +1740,8 @@ async function main() {
       resetScenario()
       state.offline = true
       await page.navigate('/#/completion')
-      await page.waitFor("document.body.innerText.includes('Completion requires a backend')", 6000, 'completion offline')
+      await page.waitFor("document.body.innerText.includes('Generation stays disabled until inference is explicitly approved.')", 6000, 'completion disabled without provider')
+      assert.equal(await page.evaluate("document.querySelector('#completion-execution-hint').dataset.tone"), 'info')
       assert.equal(await page.evaluate("document.querySelector('#completion-run').disabled"), true)
       assert.equal(state.lastRequest, null)
       assert.deepEqual(await page.cssViolations(), [])
@@ -1778,20 +1840,27 @@ async function main() {
       state.offline = true
       await page.navigate('/#/models')
       await page.waitFor(
-        "document.body.innerText.includes('no configured model provider is reachable') || document.body.innerText.includes('Gateway offline')",
+        "document.body.innerText.includes('Inference is disabled and no model provider is available') || document.body.innerText.includes('Gateway offline')",
         5000,
         'models offline state',
       )
       let text = await page.bodyText()
       assert.ok(text.includes('Model Library'))
+      assert.ok(text.includes('library remains read-only'))
       assert.equal(text.includes('qwen/qwen3-14b'), false)
       assert.equal(text.includes('mock-small'), false)
 
       await page.navigate('/#/settings')
-      await page.waitFor("document.body.innerText.includes('Gateway offline')", 5000, 'settings offline state')
-      text = await page.bodyText()
-      assert.ok(text.includes('diagnostics are unavailable'))
-      assert.equal(text.includes('Gateway connectivity and diagnostics'), false)
+      await page.waitFor("document.querySelector('#settings-status') !== null", 5000, 'gateway online without providers')
+      text = (await page.bodyText()).toLowerCase()
+      for (const label of ['gateway online', 'inference disabled', 'provider disconnected', 'model unavailable']) {
+        assert.ok(text.includes(label), label)
+      }
+      assert.equal(text.includes('npm run gateway'), false)
+      state.gatewayDown = true
+      await page.reload()
+      await page.waitFor("document.body.innerText.includes('Gateway unavailable')", 5000)
+      assert.equal((await page.bodyText()).includes('npm run gateway'), false)
 
       await page.navigate('/#/benchmark')
       await page.waitFor("document.body.innerText.includes('Gateway offline')", 5000, 'benchmark offline state')
@@ -1859,6 +1928,21 @@ async function main() {
       assert.deepEqual(page.pageErrors, [])
     })
 
+    await runTest('member settings: connected provider without approved model, RO/EN and no operator controls', async () => {
+      resetScenario()
+      state.missingModel = true
+      state.memberSettings = true
+      await page.navigate('/#/settings')
+      await page.waitFor("document.querySelector('#settings-status') !== null", 5000)
+      const text = (await page.bodyText()).toLowerCase()
+      assert.ok(text.includes('provider connected') && text.includes('model unavailable'))
+      assert.equal(/11434|npm run gateway|no user authentication/.test(text), false)
+      assert.equal(await page.evaluate("document.querySelector('#settings-admin-title,#settings-env-title')"), null)
+      await chooseLanguage('ro')
+      assert.ok((await page.bodyText()).toLowerCase().includes('model indisponibil'))
+      await chooseLanguage('en')
+    })
+
     await runTest('settings: read-only diagnostics, privacy status, env explanations and local preference', async () => {
       resetScenario()
       state.inferenceEnabled = false
@@ -1871,7 +1955,9 @@ async function main() {
       assert.ok(text.toLowerCase().includes('disabled by default'))
       assert.ok(text.includes('None (loopback-only design)'))
       assert.ok(text.includes('Ollama') && text.includes('LM Studio'))
-      assert.ok(text.includes('http://127.0.0.1:11434'))
+      assert.equal(text.includes('http://127.0.0.1:11434'), false)
+      assert.ok(text.toLowerCase().includes('provider connected'))
+      assert.ok(text.toLowerCase().includes('model available'))
       assert.ok(text.toLowerCase().includes('recording disabled'))
       assert.ok(text.includes('RAI_GATEWAY_ENABLE_INFERENCE'))
       assert.ok(text.includes('RAI_GATEWAY_RECORD_RUNS'))
@@ -2147,6 +2233,215 @@ async function main() {
       assert.deepEqual(await page.cssViolations(), [])
     })
 
+
+    await runTest('UX: connected gateway with inference disabled uses neutral expected-state notices', async () => {
+      resetScenario()
+      state.offline = true
+      state.inferenceEnabled = false
+      await chooseLanguage('en')
+      await page.navigate('/#/chat')
+      await page.waitFor("document.querySelector('#send-hint')?.dataset.tone === 'info'")
+      const status = await page.evaluate(`(() => {
+        const hint = document.querySelector('#send-hint');
+        const fact = document.querySelector('ul[aria-label="What works in this build"] li:last-child');
+        const preview = document.querySelector('#chat-title')?.parentElement?.textContent ?? '';
+        return {
+          gateway: document.querySelector('[data-gateway]')?.dataset.gateway,
+          inference: document.querySelector('[data-inference]')?.dataset.inference,
+          providers: document.querySelector('[data-providers]')?.dataset.providers,
+          models: document.querySelector('[data-models]')?.dataset.models,
+          hintTone: hint?.dataset.tone,
+          hintColor: getComputedStyle(hint).color,
+          hintIcon: getComputedStyle(hint.querySelector('svg')).color,
+          factTone: fact?.dataset.tone,
+          factText: fact?.textContent ?? '',
+          submitDisabled: document.querySelector('button[type=submit]').disabled,
+          preview,
+        };
+      })()`)
+      assert.equal(status.gateway, 'online')
+      assert.equal(status.inference, 'disabled')
+      assert.equal(status.providers, 'disconnected')
+      assert.equal(status.models, 'reported')
+      assert.equal(status.hintTone, 'info')
+      assert.notEqual(status.hintColor, 'rgb(231, 201, 128)')
+      assert.notEqual(status.hintIcon, 'rgb(251, 191, 36)')
+      assert.equal(status.factTone, 'info')
+      assert.ok(status.factText.includes('Responses require a backend'))
+      assert.equal(status.submitDisabled, true)
+      assert.equal(status.preview.includes('Preview version'), true)
+      let text = await page.bodyText()
+      assert.ok(text.includes('Gateway online'))
+      assert.ok(text.includes('Inference disabled'))
+      assert.ok(text.includes('Provider disconnected'))
+      assert.ok(text.includes('Sending is disabled — no inference backend is connected.'))
+      assert.ok(text.toUpperCase().includes('PREVIEW VERSION'))
+      assert.equal(text.includes('LOCAL INTERFACE PREVIEW'), false)
+      await chooseLanguage('ro')
+      text = await page.bodyText()
+      assert.ok(text.includes('Server conectat'))
+      assert.ok(text.includes('Inferență dezactivată'))
+      assert.ok(text.includes('Furnizor deconectat'))
+      assert.ok(text.includes('Trimiterea este dezactivată. Serviciul de inferență nu este conectat.'))
+      assert.ok(text.includes('Răspunsurile necesită o conexiune'))
+      assert.ok(text.toUpperCase().includes('VERSIUNE DE PREVIZUALIZARE'))
+      assert.equal(text.includes('PREVIZUALIZARE LOCALĂ'), false)
+
+      await page.navigate('/#/lab')
+      await page.waitFor("document.querySelector('#execution-hint')?.dataset.tone === 'info'")
+      assert.match(await page.bodyText(), /Execuția este dezactivată\. Inferența necesită aprobarea explicită a operatorului\./)
+      await page.navigate('/#/completion')
+      await page.waitFor("document.querySelector('#completion-execution-hint')?.dataset.tone === 'info'")
+      assert.match(await page.bodyText(), /Generarea este dezactivată — inferența necesită aprobarea explicită a operatorului\./)
+      await chooseLanguage('en')
+      await page.navigate('/#/models')
+      await page.waitFor("document.querySelector('[data-tone=info]') !== null")
+      assert.ok((await page.bodyText()).includes('library remains read-only'))
+    })
+
+    await runTest('UX: inference enabled with zero models never shows a live success state', async () => {
+      resetScenario()
+      state.noModels = true
+      state.inferenceEnabled = true
+      await chooseLanguage('en')
+      await page.navigate('/#/chat')
+      await page.waitFor("document.querySelector('#send-hint')?.dataset.tone === 'info'")
+      const stateView = await page.evaluate(`(() => {
+        const hint = document.querySelector('#send-hint');
+        const fact = document.querySelector('ul[aria-label="What works in this build"] li:last-child');
+        return {
+          gateway: document.querySelector('[data-gateway]')?.dataset.gateway,
+          inference: document.querySelector('[data-inference]')?.dataset.inference,
+          providers: document.querySelector('[data-providers]')?.dataset.providers,
+          hintTone: hint?.dataset.tone,
+          factTone: fact?.dataset.tone,
+          factText: fact?.textContent ?? '',
+          submitDisabled: document.querySelector('button[type=submit]').disabled,
+          modelDisabled: document.querySelector('#model-select').disabled,
+        };
+      })()`)
+      assert.deepEqual(stateView, {
+        gateway: 'online',
+        inference: 'enabled',
+        providers: 'connected',
+        hintTone: 'info',
+        factTone: 'info',
+        factText: 'Select an eligible model to run inference.',
+        submitDisabled: true,
+        modelDisabled: true,
+      })
+      const text = await page.bodyText()
+      assert.ok(text.includes('0 models discovered'))
+      assert.ok(text.includes('Gateway online — no models were discovered.'))
+      assert.ok(text.includes('Sending is disabled — select an eligible model to continue.'))
+      assert.equal(text.includes('Live inference enabled'), false)
+      await page.navigate('/#/models')
+      await page.waitFor("document.body.innerText.includes('gateway is online but reported no models')")
+      assert.equal(await page.evaluate("document.querySelector('[data-tone=warning]') === null"), true)
+    })
+
+    await runTest('UX: real gateway and provider failures stay clearly visible', async () => {
+      resetScenario()
+      state.gatewayDown = true
+      await chooseLanguage('en')
+      await page.navigate('/#/chat')
+      await page.waitFor("document.querySelector('#send-hint')?.dataset.tone === 'warning'")
+      let view = await page.evaluate(`(() => {
+        const hint = document.querySelector('#send-hint');
+        const fact = document.querySelector('ul[aria-label="What works in this build"] li:last-child');
+        return {
+          gateway: document.querySelector('[data-gateway]')?.dataset.gateway,
+          hintTone: hint?.dataset.tone,
+          hintColor: getComputedStyle(hint).color,
+          factTone: fact?.dataset.tone,
+          submitDisabled: document.querySelector('button[type=submit]').disabled,
+        };
+      })()`)
+      assert.equal(view.gateway, 'offline')
+      assert.equal(view.hintTone, 'warning')
+      assert.equal(view.hintColor, 'rgb(231, 201, 128)')
+      assert.equal(view.factTone, 'warning')
+      assert.equal(view.submitDisabled, true)
+      let text = await page.bodyText()
+      assert.ok(text.includes('Offline'))
+      assert.ok(text.includes('Sending is disabled — no inference backend is connected.'))
+      assert.ok(text.includes('Responses require a backend'))
+
+      resetScenario()
+      state.providerDown = true
+      state.inferenceEnabled = true
+      await chooseLanguage('en')
+      await page.navigate('/#/chat')
+      await page.waitFor("document.querySelector('#send-hint')?.dataset.tone === 'warning'")
+      view = await page.evaluate(`(() => ({
+        gateway: document.querySelector('[data-gateway]')?.dataset.gateway,
+        providers: document.querySelector('[data-providers]')?.dataset.providers,
+        inference: document.querySelector('[data-inference]')?.dataset.inference,
+        hintTone: document.querySelector('#send-hint')?.dataset.tone,
+        factTone: document.querySelector('ul[aria-label="What works in this build"] li:last-child')?.dataset.tone,
+      }))()`)
+      assert.deepEqual(view, {
+        gateway: 'online',
+        providers: 'disconnected',
+        inference: 'enabled',
+        hintTone: 'warning',
+        factTone: 'warning',
+      })
+      text = await page.bodyText()
+      assert.ok(text.includes('Sending is disabled — no inference backend is connected.'))
+      await page.navigate('/#/models')
+      await page.waitFor("document.querySelector('[data-tone=warning]') !== null")
+      assert.ok((await page.bodyText()).includes('no configured model provider is reachable'))
+    })
+
+    await runTest('auth UX: missing, expired and genuine error states are distinguished', async () => {
+      resetScenario()
+      await page.cdp.send('Network.clearBrowserCookies')
+      await page.cdp.send('Page.navigate', { url: `${baseUrl}/api/auth/login?error=session_required` })
+      await page.waitFor("document.querySelector('.signin') !== null")
+      assert.equal(
+        await page.evaluate("document.querySelector('.alert, .notice, [role=alert], [role=status]') === null"),
+        true,
+      )
+      assert.match(await page.bodyText(), /Autentifică-te cu GitHub/)
+      await page.cdp.send('Network.setCookie', {
+        name: '__Host-rai_session',
+        value: 'stale-session',
+        url: baseUrl,
+        secure: true,
+        httpOnly: true,
+        sameSite: 'Lax',
+      })
+      await page.cdp.send('Page.navigate', { url: `${baseUrl}/api/auth/login?error=session_required` })
+      await page.waitFor("document.querySelector('.notice') !== null")
+      assert.match(await page.bodyText(), /Sesiunea ta nu mai este activă/)
+      assert.equal(await page.evaluate("document.querySelector('.alert') === null"), true)
+      assert.equal(await page.evaluate("document.querySelector('.notice').getAttribute('role')"), 'status')
+      const noticeStyle = await page.evaluate(`(() => {
+        const style = getComputedStyle(document.querySelector('.notice'));
+        return { color: style.color, background: style.backgroundColor };
+      })()`)
+      assert.notEqual(noticeStyle.color, 'rgb(253, 230, 138)')
+      await page.clickSelector('nav a[lang=en]')
+      await page.waitFor("document.documentElement.lang === 'en' && document.querySelector('.notice') !== null")
+      assert.match(await page.bodyText(), /Your session is no longer active/)
+      assert.match(await page.bodyText(), /Sign in with GitHub/)
+
+      await page.cdp.send('Page.navigate', { url: `${baseUrl}/api/auth/login?error=membership_required&lang=en` })
+      await page.waitFor("document.querySelector('.alert') !== null")
+      assert.match(await page.bodyText(), /not an active member of the authorised organisation/)
+      assert.equal(await page.evaluate("document.querySelector('.notice') === null"), true)
+      await page.cdp.send('Page.navigate', { url: `${baseUrl}/api/auth/login?error=oauth_failed&lang=ro` })
+      await page.waitFor("document.querySelector('.alert') !== null")
+      assert.match(await page.bodyText(), /Autentificarea cu GitHub nu a putut fi finalizată/)
+      await page.cdp.send('Network.deleteCookies', { name: '__Host-rai_session', url: baseUrl })
+      await page.cdp.send('Page.navigate', { url: `${baseUrl}/api/auth/login?error=session_required&lang=ro` })
+      await page.waitFor("document.querySelector('.signin') !== null")
+      assert.equal(await page.evaluate("document.querySelector('.alert, .notice') === null"), true)
+      assert.deepEqual(page.pageErrors, [])
+      assert.deepEqual(await page.cssViolations(), [])
+    })
+
     await runTest('auth: GitHub session shows sign-out and logout sends the CSRF header', async () => {
       resetScenario()
       state.auth.enabled = true
@@ -2176,6 +2471,74 @@ async function main() {
       assert.deepEqual(page.pageErrors, [])
       assert.deepEqual(await page.cssViolations(), [])
     })
+    for (const [width, height] of [[1440, 1000], [390, 844]]) {
+      await runTest(`branding: sidebar, login and icons at ${width}px`, async () => {
+        resetScenario()
+        state.inferenceEnabled = false
+        await page.cdp.send('Emulation.setDeviceMetricsOverride', {
+          width, height, deviceScaleFactor: 1, mobile: width < 600,
+        })
+        await page.navigate('/#/chat')
+        await chooseLanguage('ro')
+        const images = new Set()
+        for (const screen of ['sidebar', 'ro', 'en']) {
+          if (screen === 'ro') {
+            await page.cdp.send('Page.navigate', { url: `${baseUrl}/api/auth/login` })
+          } else if (screen === 'en') {
+            await page.clickSelector('nav a[lang=en]')
+          }
+          const selector = screen === 'sidebar' ? 'aside img' : `html[lang=${screen}] h1 img`
+          await page.waitFor(`document.querySelector('${selector}')?.naturalWidth > 0`)
+          if (screen !== 'sidebar') {
+            images.add(await page.evaluate('document.querySelector("h1 img").src'))
+            const text = await page.bodyText()
+            assert.ok(text.includes(screen === 'ro' ? 'Autentifică-te cu GitHub' : 'Sign in with GitHub'))
+            assert.ok(text.includes(screen === 'ro' ? 'O contribuție independentă' : 'An independent contribution'))
+            assert.ok(await page.evaluate(`Array.from(document.querySelector('main').children).every((el, i, all) =>
+              !i || el.getBoundingClientRect().top >= all[i - 1].getBoundingClientRect().bottom)`))
+          }
+          const rendered = await page.evaluate(`(async () => {
+            const logo = document.querySelector('${selector}');
+            const icons = [];
+            for (const rel of ['icon', 'apple-touch-icon']) {
+              const icon = new Image();
+              icon.src = document.querySelector('link[rel="' + rel + '"]').href;
+              await icon.decode();
+              icons.push([icon.naturalWidth, icon.naturalHeight]);
+            }
+            const box = logo.getBoundingClientRect();
+            return {
+              icons,
+              fits: box.left >= 0 && box.right <= innerWidth && box.width > 0 &&
+                document.documentElement.scrollWidth <= innerWidth,
+              proportional: Math.abs(box.height - box.width * logo.naturalHeight / logo.naturalWidth) < 1,
+            };
+          })()`)
+          assert.deepEqual(rendered, { icons: [[32, 32], [180, 180]], fits: true, proportional: true })
+          assert.deepEqual(await page.cssViolations(), [])
+        }
+        assert.equal(images.size, 2)
+        await page.cdp.send('Page.navigate', { url: `${baseUrl}/api/auth/login?error=session_required` })
+        await page.waitFor("document.querySelector('.signin') !== null")
+        assert.equal(await page.evaluate("document.querySelector('.alert, .notice') === null"), true)
+        assert.equal(await page.evaluate(`(() => {
+          const main = document.querySelector('main').getBoundingClientRect();
+          return main.left >= 0 && main.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth;
+        })()`), true, `clean auth fits at ${width}px`)
+        await page.navigate('/#/chat')
+        await page.waitFor("document.documentElement.lang === 'en'")
+        await page.cdp.send('Page.navigate', { url: `${baseUrl}/api/auth/login?error=membership_required` })
+        await page.waitFor("document.querySelector('.alert')?.textContent.includes('not an active member')")
+        await page.clickSelector('nav a[lang=ro]')
+        await page.waitFor("document.querySelector('.alert')?.textContent.includes('nu este membru activ')")
+        assert.equal(await page.evaluate(`(() => {
+          const alert = document.querySelector('.alert').getBoundingClientRect();
+          const main = document.querySelector('main').getBoundingClientRect();
+          return alert.left >= main.left && alert.right <= main.right &&
+            document.documentElement.scrollWidth <= innerWidth;
+        })()`), true, `error alert fits at ${width}px`)
+      })
+    }
   } finally {
     browser.cdp.close()
     try {

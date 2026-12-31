@@ -2,12 +2,15 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   COMPLETION_MAX_NEW_TOKENS_CEILING,
+  DEFAULT_COMPLETION_MODEL_LABEL,
+  DEFAULT_COMPLETION_MODEL_REF,
   DEFAULT_COMPLETION_PARAMS,
   buildCompletionRequest,
   completionMaxNewTokensLimit,
   completionParameters,
   completionParamsAreDefault,
   parseCompletionSeed,
+  resolveCompletionSelection,
 } from '../src/lib/completion.ts'
 import {
   findCompletionEligibleModel,
@@ -17,6 +20,10 @@ import {
 } from '../src/lib/gateway.ts'
 import { messages } from '../src/i18n/messages.ts'
 import { errorText } from '../src/i18n/errors.ts'
+import { knownGatewayError } from '../src/lib/gatewayErrors.ts'
+import { parseGatewayLimits } from '../src/lib/gateway.ts'
+import { resolveTokenPresets } from '../src/lib/tokenPresets.ts'
+import { validateCompletionRequest } from '../server/validation.ts'
 
 function model(overrides: Partial<GatewayModel> = {}): GatewayModel {
   return {
@@ -140,4 +147,88 @@ test('RO/EN completion UI messages and capability mismatch error translations ex
   assert.equal(messages.en.pages.completion, 'Text Completion')
   assert.equal(errorText('The selected model does not support this task.', 'ro'), 'Modelul selectat nu acceptă această sarcină.')
   assert.equal(errorText('The selected model does not support this task.', 'en'), 'The selected model does not support this task.')
+})
+
+test('default completion model is used when present and never silently replaced when unavailable', () => {
+  const rai = model({ id: DEFAULT_COMPLETION_MODEL_REF, label: DEFAULT_COMPLETION_MODEL_LABEL })
+  const ro = model({ id: 'ollama:rai-robaselm-125m-q5:latest', label: 'RoBaseLM 125M Q5' })
+  const other = model({ id: 'lmstudio:other-base', label: 'other-base', provider: 'lmstudio' })
+  const chatOnly = model({
+    id: 'ollama:chat',
+    capabilities: { ...model().capabilities, chat: true, textCompletion: false },
+  })
+  assert.equal(DEFAULT_COMPLETION_MODEL_LABEL, 'RAI 150M Base — Experimental')
+
+  const preferred = resolveCompletionSelection([other, ro, rai], '', DEFAULT_COMPLETION_MODEL_REF)
+  assert.equal(preferred.requestedModel, DEFAULT_COMPLETION_MODEL_REF)
+  assert.equal(preferred.selectedModel?.id, DEFAULT_COMPLETION_MODEL_REF)
+  assert.equal(preferred.defaultUnavailable, false)
+
+  const missing = resolveCompletionSelection([other, ro, chatOnly], '', DEFAULT_COMPLETION_MODEL_REF)
+  assert.equal(missing.requestedModel, DEFAULT_COMPLETION_MODEL_REF)
+  assert.equal(missing.selectedModel, undefined)
+  assert.equal(missing.defaultUnavailable, true)
+
+  const switched = resolveCompletionSelection([other, ro, rai], ro.id, DEFAULT_COMPLETION_MODEL_REF)
+  assert.equal(switched.requestedModel, ro.id)
+  assert.equal(switched.selectedModel?.id, ro.id)
+  assert.equal(switched.defaultUnavailable, false)
+
+  const missingSelection = resolveCompletionSelection([other, ro, rai], 'ollama:missing', DEFAULT_COMPLETION_MODEL_REF)
+  assert.equal(missingSelection.requestedModel, 'ollama:missing')
+  assert.equal(missingSelection.selectedModel, undefined)
+  assert.equal(missingSelection.defaultUnavailable, false)
+
+  const fallback = resolveCompletionSelection([chatOnly, other], '', null)
+  assert.equal(fallback.requestedModel, other.id)
+  assert.equal(fallback.selectedModel?.id, other.id)
+  assert.equal(fallback.defaultUnavailable, false)
+  const none = resolveCompletionSelection([chatOnly], '', null)
+  assert.equal(none.requestedModel, '')
+  assert.equal(none.selectedModel, undefined)
+})
+
+test('RO/EN completion unavailable messages exist and include the model identifier', () => {
+  for (const language of ['ro', 'en'] as const) {
+    const t = messages[language].textCompletion
+    const unavailable = t.modelUnavailable(DEFAULT_COMPLETION_MODEL_REF)
+    assert.ok(unavailable.includes(DEFAULT_COMPLETION_MODEL_REF))
+    assert.ok(t.modelUnavailableHint(DEFAULT_COMPLETION_MODEL_REF).includes(DEFAULT_COMPLETION_MODEL_REF))
+  }
+})
+
+test('busy error keeps the stable overloaded identifier with localized model-busy messages', () => {
+  assert.deepEqual(knownGatewayError('overloaded'), {
+    code: 'overloaded',
+    message: 'The model is currently busy. Please try again in a few seconds.',
+  })
+  assert.equal(errorText('The model is currently busy. Please try again in a few seconds.', 'en'),
+    'The model is currently busy. Please try again in a few seconds.')
+  assert.equal(errorText('The model is currently busy. Please try again in a few seconds.', 'ro'),
+    'Modelul este ocupat momentan. Te rugăm să încerci din nou în câteva secunde.')
+})
+
+test('browser completion honors the approved 32-token server ceiling instead of submitting 128 (invalid_request regression)', () => {
+  const limits = parseGatewayLimits({ maxOutputTokens: 32, defaultMaxTokens: 32, maxPrefixBytes: 512 })
+  assert.deepEqual(limits, { maxOutputTokens: 32, defaultMaxTokens: 32, maxPrefixBytes: 512 })
+  const limit = completionMaxNewTokensLimit(limits)
+  assert.equal(limit, 32)
+  const effective = {
+    ...DEFAULT_COMPLETION_PARAMS,
+    maxNewTokens: Math.min(Math.max(1, DEFAULT_COMPLETION_PARAMS.maxNewTokens), limit),
+  }
+  assert.equal(effective.maxNewTokens, 32)
+  const request = buildCompletionRequest('ollama:rai-150m-base:latest', 'România este o țară situată în', effective)
+  assert.equal((request.parameters as Record<string, unknown>).max_new_tokens, 32)
+  const accepted = validateCompletionRequest(request, { maxOutputTokens: 32, defaultMaxTokens: 32 })
+  assert.equal(accepted.params.maxTokens, 32)
+  // The pre-fix browser payload used the client fallback 128 and was rejected by the server.
+  const oldRequest = buildCompletionRequest('ollama:rai-150m-base:latest', 'România este o țară situată în', DEFAULT_COMPLETION_PARAMS)
+  assert.throws(
+    () => validateCompletionRequest(oldRequest, { maxOutputTokens: 32, defaultMaxTokens: 32 }),
+    /parameters\.max_new_tokens must be an integer between 1 and 32/,
+  )
+  const presets = resolveTokenPresets(limits, null)
+  assert.equal(presets.ceiling, 32)
+  assert.ok(presets.options.every((option) => !option.enabled))
 })

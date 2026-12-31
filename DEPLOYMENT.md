@@ -25,8 +25,9 @@ Single application container (non-root, read-only root filesystem)
    │    • no access to other NovaTech applications
    │
    └─ Node gateway 127.0.0.1:8787  ── loopback only, never publicly exposed
-        • inference disabled (default and pinned in compose.yaml)
-        • providers off: RAI_GATEWAY_OLLAMA_URL=off, RAI_GATEWAY_LMSTUDIO_URL=off
+        • private host relay discovery only via read-only /run/rai-ollama socket
+        • generation disabled (pinned in compose.yaml and on the host relay)
+        • direct HTTP providers off: RAI_GATEWAY_OLLAMA_URL=off, RAI_GATEWAY_LMSTUDIO_URL=off
         • no connection to Bestia, no external provider URLs, no model weights
 ```
 
@@ -47,7 +48,7 @@ Single application container (non-root, read-only root filesystem)
 | File | Purpose |
 | --- | --- |
 | `Dockerfile` | Multi-stage build: `npm ci && npm run build`, then a minimal non-root runtime with nginx + Node (no runtime npm dependencies). Only port 8080 is exposed. |
-| `compose.yaml` | Coolify/Docker Compose recipe: no published host ports, `expose: 8080`, read-only rootfs, tmpfs `/tmp`, `cap_drop: ALL`, `no-new-privileges`, 256 MB / 0.5 CPU / 128 PID limits, health check, dedicated network, inference and providers pinned off. |
+| `compose.yaml` | Coolify/Docker Compose recipe: no published host ports, `expose: 8080`, read-only rootfs, tmpfs `/tmp`, `cap_drop: ALL`, `no-new-privileges`, 256 MB / 0.5 CPU / 128 PID limits, health check, dedicated network, discovery-only private host relay socket (`/run/rai-ollama` read-only, `create_host_path:false`, required `RAI_RELAY_CLIENT_GID`), generation and direct providers pinned off. |
 | `deploy/nginx.conf` | Production ingress: Basic Auth, static serving, `/api/` proxy to `127.0.0.1:8787`, Host rewrite, Origin pass-through, streaming-safe proxy settings, `/healthz`, loopback-only `/internal/gateway-health`. |
 | `deploy/security-headers.conf` | CSP and security headers, parity-tested against `vite.headers.ts`. |
 | `deploy/docker-entrypoint.sh` | Fail-closed startup: validates `RAI_PUBLIC_ORIGIN` (canonical https origin), Basic Auth credentials, second inference approval gate; generates htpasswd and runtime deployment config on tmpfs; supervises gateway + nginx and forwards signals. |
@@ -59,6 +60,7 @@ Single application container (non-root, read-only root filesystem)
 | `server/config.ts` | New optional `RAI_GATEWAY_PUBLIC_ORIGIN` (exact https origin); when set, replaces the default loopback origin list and is validated strictly. |
 | `tests/deploymentConfig.test.ts` | Regression tests for deployment origin, runtime config, gateway origin handling and static deployment hardening. |
 | `AUTHENTICATION.md` | GitHub OAuth authentication design, OAuth App setup, Coolify rollout/rollback and security model. |
+| `COOLIFY-PRIVATE-SOCKET.md` | Founder-review runbook for the discovery-only private relay socket Compose integration, Coolify variables, verification and rollback. |
 | `server/auth/*`, `server/config.ts`, `server/gateway.ts`, `server/errors.ts` | Optional GitHub OAuth authorization-code flow, session store, membership verification, CSRF/Origin enforcement and login page. |
 | `deploy/nginx-auth/*`, `deploy/nginx.conf`, `deploy/docker-entrypoint.sh` | Mode-selected authentication snippets (`basic` default, `github`, `github-basic`), `auth_request` static gating and safe access logs. |
 | `src/lib/authClient.ts`, `src/lib/useAuthSession.ts`, `src/components/TopHeader.tsx` | Same-origin session status, CSRF header on state-changing requests, signed-in label and sign-out control. |
@@ -137,13 +139,24 @@ All modes share the following:
 
 ### Inference and providers
 
-- `compose.yaml` pins `RAI_GATEWAY_ENABLE_INFERENCE=false` and sets both
-  provider URLs to `off`.
+- `compose.yaml` enables **private host relay discovery only** through a
+  read-only `/run/rai-ollama` socket bind (`bind.create_host_path:false`) and a
+  required `RAI_RELAY_CLIENT_GID` supplemental group (verified host value `986`).
+  It pins `RAI_GATEWAY_PRIVATE_OLLAMA=true`, the explicit approved allowlist
+  `ollama:rai-150m-base:latest,ollama:rai-robaselm-125m-q5:latest`, bounded private limits/timeouts,
+  `RAI_GATEWAY_ENABLE_INFERENCE=true`, `RAI_DEPLOY_ALLOW_INFERENCE=true`,
+  direct provider URLs `off` and recording `false`. See
+  [COOLIFY-PRIVATE-SOCKET.md](COOLIFY-PRIVATE-SOCKET.md).
 - The entrypoint additionally refuses a truthy `RAI_GATEWAY_ENABLE_INFERENCE`
   unless `RAI_DEPLOY_ALLOW_INFERENCE=true` is also set (explicit approval gate).
-- Even with the environment gate enabled, enabling inference requires changing
-  the compose file, adding an approved provider and updating the model
-  integration architecture — none of which is done here.
+- Private mode requires GitHub OAuth (`RAI_AUTH_MODE=github` or
+  `github-basic`), organisation `Romanian-AI-Initiative` and a matching host
+  GID. It fails closed otherwise.
+- Even with the environment gate enabled, generation activation requires the
+  separate host relay approval (`RAI_RELAY_ALLOW_GENERATION=true`), the
+  generation-approval overlay, measured CPU/RAM sizing and a renewed security
+  review — none of which is done here. `compose.ollama-review.yaml` is not part
+  of production.
 - There is no connection to Bestia, no provider container, no model weights and
   no outbound network dependency at runtime.
 
@@ -171,8 +184,12 @@ All modes share the following:
 5. **Resource limits:** already declared in `compose.yaml` (0.5 CPU, 256 MB,
    128 PIDs, read-only root filesystem, `cap_drop: ALL`,
    `no-new-privileges:true`). Keep them. The built image is ~253 MB.
-6. **Storage:** none. No persistent volume is needed while run recording is
-   disabled. Do not mount the Docker socket or host paths.
+6. **Storage:** no writable volume is needed while run recording is disabled.
+   The reviewed `compose.yaml` declares one read-only bind mount of
+   `/run/rai-ollama` for the host relay socket with `create_host_path:false`;
+   do not add a Coolify UI persistent volume, mount the Docker socket or mount
+   other host paths. Set `RAI_RELAY_CLIENT_GID=986` after confirming the host
+   group mapping.
 7. **Ports:** do not add host port mappings or a public port for 8787. The only
    container port is 8080, reached only by Coolify's proxy on the private
    network. If Coolify asks for "Ports Exposes", enter `8080`.
@@ -195,15 +212,17 @@ Coolify or prefer the Compose resource so the declared limits apply.
 | `RAI_PUBLIC_ORIGIN` | **Yes** | Exact canonical public HTTPS origin, e.g. `https://rai.example.com` (no path/query/credentials). Must match the Coolify domain. Drives the browser runtime config and gateway Origin allowlist. |
 | `RAI_BASIC_AUTH_USER` | **Yes** for `basic` (default) and `github-basic` | 1–64 chars from `[A-Za-z0-9._-]`. Not required for OAuth-only `github` mode. |
 | `RAI_BASIC_AUTH_PASSWORD` | **Yes** for `basic` (default) and `github-basic` | At least 16 characters; use a random secret, e.g. `openssl rand -base64 24`. Mark as secret in Coolify. |
-| `RAI_AUTH_MODE` | No (compose default `basic`) | `basic` (fallback), `github`, or `github-basic`. Keep `basic` until GitHub OAuth is verified and explicitly approved (see [AUTHENTICATION.md](AUTHENTICATION.md)). |
+| `RAI_AUTH_MODE` | **Yes for current private discovery** | Must be `github` (or existing `github-basic`) for private relay mode; private mode fails closed for `basic`. `basic` remains the legacy fallback only without private mode. See [AUTHENTICATION.md](AUTHENTICATION.md). |
+| `RAI_RELAY_CLIENT_GID` | **Yes for current compose.yaml** | Verified host `rai-ollama-client` GID, `986` on the current VPS; confirms the read-only relay socket supplemental group. Never use GID `0` or a shared group; stop if Docker user namespace remapping differs. |
 | `RAI_AUTH_GITHUB_CLIENT_ID` | `github` / `github-basic` only | GitHub OAuth App Client ID. |
 | `RAI_AUTH_GITHUB_CLIENT_SECRET` | `github` / `github-basic` only | GitHub OAuth App Client secret; mark as secret in Coolify. |
 | `RAI_AUTH_GITHUB_ORG` | No (default `Romanian-AI-Initiative`) | Verified organisation login; membership is checked through GitHub's authenticated API. |
 | `RAI_AUTH_SESSION_TTL_SECONDS` | No (default `28800`) | Session lifetime, 300–86400 s. |
 | `RAI_AUTH_MEMBERSHIP_TTL_SECONDS` | No (default `300`) | Membership revalidation interval, 30–3600 s. |
-| `RAI_GATEWAY_ENABLE_INFERENCE` | Set by compose (`false`) | Do not override until explicitly approved. |
-| `RAI_GATEWAY_OLLAMA_URL`, `RAI_GATEWAY_LMSTUDIO_URL` | Set by compose (`off`) | Do not configure providers until explicitly approved. |
-| `RAI_GATEWAY_RECORD_RUNS`, `RAI_GATEWAY_RECORD_PROMPTS` | Set by compose (`false`) | Leave off (no persistent volume). |
+| `RAI_GATEWAY_ENABLE_INFERENCE`, `RAI_DEPLOY_ALLOW_INFERENCE` | Set by compose (`false`) | Do not override until explicitly approved; generation requires separate host relay and overlay approval. |
+| `RAI_GATEWAY_OLLAMA_URL`, `RAI_GATEWAY_LMSTUDIO_URL` | Set by compose (`off`) | Direct HTTP providers stay off; private discovery uses only the read-only relay socket. |
+| `RAI_GATEWAY_PRIVATE_OLLAMA`, `RAI_GATEWAY_ALLOWED_MODELS` and private limits | Set by compose | Fixed literals: private discovery on, explicit two-model allowlist (RAI 150M default + RoBaseLM), bounded private limits; do not override with UI variables. |
+| `RAI_GATEWAY_RECORD_RUNS`, `RAI_GATEWAY_RECORD_PROMPTS` | Set by compose (`false`) | Leave off (no writable/persistent volume; only the read-only relay socket bind is mounted). |
 | `RAI_DEPLOY_ALLOW_INFERENCE` | Not set (`false`) | Second gate; only with explicit founder approval. |
 | `RAI_GATEWAY_PUBLIC_ORIGIN`, `RAI_GATEWAY_PORT`, `NODE_ENV` | Derived in container | Entrypoint sets `RAI_GATEWAY_PUBLIC_ORIGIN=$RAI_PUBLIC_ORIGIN`, `RAI_GATEWAY_PORT=8787`, `NODE_ENV=production`. Do not override. |
 
@@ -229,6 +248,7 @@ npm run test:browser
 export RAI_PUBLIC_ORIGIN=https://rai.example.test
 export RAI_BASIC_AUTH_USER=rai-operator
 export RAI_BASIC_AUTH_PASSWORD="$(openssl rand -base64 24)"
+export RAI_RELAY_CLIENT_GID=986
 docker compose config --quiet
 docker build -t rai-inference-lab:local .
 
@@ -269,24 +289,26 @@ At runtime inside the container only two sockets listen: `127.0.0.1:8787`
 - **Change domain:** update the domain in Coolify and `RAI_PUBLIC_ORIGIN`
   together, then redeploy; otherwise the old origin is rejected.
 - **Logs:** gateway and nginx log to stdout/stderr; view them in Coolify.
-- **Not available behind the deployed gateway:** model discovery is empty and
-  inference is locked (providers off); PDF report export returns a clean error
-  because no Chromium is installed; run recording is off so Results is empty.
-  Benchmark catalogue browsing and dry-run planning, Settings diagnostics and
-  the UI work.
+- **Behind the deployed gateway:** generation remains locked. With the host
+  relay socket available, discovery shows only the approved completion model;
+  if the relay is unavailable, the provider is reported disconnected and no
+  models are shown. PDF report export returns a clean error because no Chromium
+  is installed; run recording is off so Results is empty. Benchmark catalogue
+  browsing and dry-run planning, Settings diagnostics and the UI work.
 - **Updates:** redeploy from the reviewed `main` branch. No auto-deploy hook is
   configured by this preparation.
 - **Do not** attach this resource to other NovaTech apps, shared networks,
-  databases, the Docker socket or host paths.
+  databases, the Docker socket or host paths other than the reviewed read-only
+  `/run/rai-ollama` relay socket mount declared in `compose.yaml`.
 
 ### Enabling inference later (not approved, not implemented)
 
-Requires: explicit founder approval; a completed Rai-150M-Base provider
-implementation behind the gateway adapter boundary; a provider reachable on
-loopback inside the approved container topology; reviewed changes to
-`compose.yaml` (remove the pinned `false`, set provider URL/allowlist), the
-entrypoint approval gate and nginx proxy timeouts; measured CPU/RAM sizing; and
-a renewed security review (including rate limiting and stronger access control).
+Requires: explicit founder approval; for the existing private relay, host
+`RAI_RELAY_ALLOW_GENERATION=true` and the separately approved generation overlay
+(`compose.ollama-review.yaml`) with both application gates set explicitly, or
+for Rai-150M-Base a completed CPU provider behind the gateway adapter boundary
+with reviewed Compose/entrypoint/nginx changes; measured CPU/RAM sizing; and a
+renewed security review (including rate limiting and stronger access control).
 
 ## CPU feasibility — Rai-150M-Base on a CPU-only VPS (read-only assessment)
 

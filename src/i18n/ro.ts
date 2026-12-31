@@ -19,7 +19,7 @@ export const ro: typeof en = {
   },
   common: {
     description:
-      'RAI Inference Lab — interfață independentă pentru conversații locale cu IA, controlul inferenței și evaluare, contribuită Inițiativei Române de IA.',
+      'RAI Inference Lab — interfață independentă pentru conversații cu IA, controlul inferenței și evaluare, contribuită Inițiativei Române de IA.',
     skip: 'Sari la conținutul principal',
     language: 'Limba interfeței',
     brand: 'Spațiu de cercetare',
@@ -29,18 +29,23 @@ export const ro: typeof en = {
     concept: 'O contribuție independentă la Inițiativa Română de IA',
     disclaimer: 'nu este o versiune oficială.',
     discovered: (n: number) => countRo(n, 'model detectat', 'modele detectate'),
+    inferenceOn: 'Inferență activată',
+    inferenceOff: 'Inferență dezactivată',
+    inferenceUnavailable: 'Inferență indisponibilă',
+    providerConnected: 'Furnizor conectat',
+    providerDisconnected: 'Furnizor deconectat',
+    providerUnknown: 'Furnizor necunoscut',
     noModel: 'Niciun model conectat',
     connected: 'Server conectat',
     disconnected: 'Deconectat',
-    onlineHint:
-      'Modele raportate de serverul local. Trimiterea mesajelor rămâne dezactivată până la aprobarea inferenței.',
-    offlineHint: 'Nu există modele disponibile deoarece serviciul de inferență nu este conectat.',
-    onlineStatus: 'Starea conexiunii: serverul local este conectat',
-    offlineStatus: 'Starea conexiunii: deconectat',
+    onlineHint: 'Modele raportate de gateway.',
+    offlineHint: 'Gateway-ul nu răspunde, deci nu este disponibil niciun model.',
+    onlineStatus: 'Starea conexiunii: gateway conectat',
+    offlineStatus: 'Starea conexiunii: gateway deconectat',
     thinking: 'Se analizează…',
     waiting: 'Se așteaptă primul token…',
     retryHint: ' Poți încerca din nou.',
-    noModels: 'Niciun model conectat',
+    noModels: 'Niciun model detectat',
     stop: 'Oprește',
     unavailable: 'Indisponibil',
     parameters: 'Parametri',
@@ -67,17 +72,17 @@ export const ro: typeof en = {
     localOnly: 'Doar local',
     redacted: 'Ascunsă',
     loadError: 'Rulările înregistrate nu au putut fi încărcate:',
-    recordingHint: 'Înregistrarea rulărilor este dezactivată. Pornește serverul local cu',
+    recordingHint: 'Înregistrarea rulărilor este dezactivată. Pornește gateway-ul cu',
     characters: (n: number) => countRo(n, 'caracter', 'caractere'),
-    gatewayAt: 'Serverul local de la',
+    gatewayAt: 'Gateway-ul de la',
   },
   chat: {
     starters: [
-      'Propune o listă de criterii pentru evaluarea calității răspunsurilor unui model local.',
+      'Propune o listă de criterii pentru evaluarea calității răspunsurilor unui model.',
       'Explică pe înțelesul tuturor temperatura, top-p și limita de tokeni.',
       'Propune un plan de comparare a datelor de telemetrie din mai multe rulări.',
     ],
-    found: (n: number) => `${countRo(n, 'model detectat', 'modele detectate')} prin serverul local.`,
+    found: (n: number) => `${countRo(n, 'model detectat', 'modele detectate')} prin gateway.`,
     selectEligible: 'Selectează un model eligibil pentru inferență.',
     awaitingApproval: 'Trimiterea rămâne dezactivată până la aprobarea inferenței.',
     noneFound: 'Serverul este conectat, dar nu a detectat niciun model.',
@@ -86,36 +91,40 @@ export const ro: typeof en = {
     sendLocked: 'Trimiterea este dezactivată. Inferența necesită aprobarea explicită a operatorului.',
     sendIneligible: 'Trimiterea este dezactivată. Selectează un model eligibil pentru a continua.',
     sendReady:
-      'Inferența este activă. Vei primi răspunsul pe măsură ce modelul local selectat îl generează.',
+      'Inferența este activă. Vei primi răspunsul pe măsură ce modelul selectat îl generează.',
     introOffline:
-      'Aici poți conversa cu modelele conectate. În această versiune locală a interfeței, serviciul de inferență nu este încă conectat.',
+      'Aici poți conversa cu modelele conectate. În această versiune, serviciul de inferență nu este încă conectat.',
     introReady:
-      'Conversează cu modelele locale conectate. Serverul local îți transmite răspunsul pe măsură ce modelul selectat îl generează.',
+      'Conversează cu modelele conectate. Gateway-ul îți transmite răspunsul pe măsură ce modelul selectat îl generează.',
     introLocked:
-      'Aici poți conversa cu modelele locale detectate. Inferența rămâne dezactivată până la aprobarea operatorului.',
+      'Aici poți conversa cu modelele detectate. Inferența rămâne dezactivată până la aprobarea operatorului.',
+    introSelect:
+      'Inferența este activă. Selectează un model eligibil pentru a începe conversația.',
     emptyOffline:
       'Mesajele rămân în această filă. Nu se generează și nu se simulează răspunsuri. Conectează un serviciu de inferență pentru a începe conversația.',
     emptyReady:
-      'Mesajele sunt trimise doar către serverul local, iar răspunsurile apar în această filă. Conversația nu se salvează.',
+      'Mesajele sunt trimise doar către gateway, iar răspunsurile apar în această filă. Conversația nu se salvează.',
     emptyLocked:
-      'Poți selecta un model local, dar nu se trimite niciun mesaj până când operatorul nu aprobă explicit inferența.',
+      'Poți selecta un model detectat, dar nu se trimite niciun mesaj până când operatorul nu aprobă explicit inferența.',
+    emptySelect:
+      'Inferența este activă, dar niciun model eligibil nu este selectat. Alege un model pentru a începe conversația.',
     live: 'Inferență activă',
     locked: 'Răspunsuri blocate până la aprobare',
     offline: 'Răspunsurile necesită o conexiune',
     placeholder: 'Scrie un mesaj… Răspunsul va apărea pe măsură ce este generat.',
     draftPlaceholder: 'Scrie un mesaj… Ciorna rămâne pe dispozitiv. Nu se trimite nimic.',
-    local: 'Doar prin serverul local · conversație păstrată în memorie',
-    draftOnly: 'Ciornă locală · nimic nu părăsește dispozitivul',
+    local: 'Prin gateway · conversație păstrată în memorie',
+    draftOnly: 'Ciornă doar în browser · nimic nu părăsește dispozitivul',
     thinking: 'Asistentul analizează cererea.',
     responding: 'Asistentul transmite răspunsul.',
     complete: 'Răspuns complet.',
     noAnswer: 'Nu s-a generat un răspuns final.',
     stoppedEmpty: 'Generarea s-a oprit fără un răspuns final.',
     stopped: 'Generarea răspunsului s-a oprit.',
-    preview: 'Previzualizare locală',
+    preview: 'Versiune de previzualizare',
     emptyTitle: 'Nu ai început încă o conversație',
     facts: 'Funcții disponibile în această versiune',
-    controls: 'Comenzi locale',
+    controls: 'Comenzi ale interfeței',
     privateDraft: 'Ciorna rămâne pe dispozitiv',
     suggestions: 'Exemple de mesaje · completează câmpul fără a trimite mesajul',
     conversation: 'Conversație',
@@ -141,7 +150,7 @@ export const ro: typeof en = {
     introOffline:
       'Ajustează parametrii de inferență și pregătește o rulare. Modificările sunt locale. Execuția și telemetria vor fi disponibile după conectarea serviciului de inferență.',
     introReady:
-      'Ajustează parametrii de inferență și rulează modelul selectat prin serverul local. Sunt afișate numai datele de telemetrie măsurate sau raportate de furnizor.',
+      'Ajustează parametrii de inferență și rulează modelul selectat prin gateway. Sunt afișate numai datele de telemetrie măsurate sau raportate de furnizor.',
     introLocked:
       'Ajustează parametrii de inferență și pregătește o rulare. Modificările sunt locale. Execuția și telemetria vor fi disponibile după aprobarea inferenței.',
     unavailable: 'Indisponibilă',
@@ -158,14 +167,14 @@ export const ro: typeof en = {
     warnIneligible:
       'Execuția este dezactivată. Selectează mai întâi un model eligibil în Conversație IA, Laborator avansat sau Bibliotecă de modele.',
     outputStreaming:
-      'Modelul selectat transmite răspunsul prin serverul local. Apasă „Oprește” pentru a anula.',
+      'Modelul selectat transmite răspunsul prin gateway. Apasă „Oprește” pentru a anula.',
     outputReady:
-      'Execuția are loc pe serverul local. La finalul rulării, răspunsul și datele de telemetrie vor apărea mai jos.',
+      'Execuția are loc prin gateway. La finalul rulării, răspunsul și datele de telemetrie vor apărea mai jos.',
     noMetrics:
       'Nu există încă date de telemetrie. Până la finalizarea unei rulări, nu se înregistrează, nu se estimează și nu se simulează valori.',
     noMetricsOffline:
       'Nu există date de telemetrie. Fără conexiune, nu se înregistrează, nu se estimează și nu se simulează valori.',
-    placeholder: 'Scrie o instrucțiune pentru modelul local selectat…',
+    placeholder: 'Scrie o instrucțiune pentru modelul selectat…',
     placeholderLocked: 'Pregătește o instrucțiune pentru momentul în care inferența va fi disponibilă…',
     thinking: 'Modelul analizează cererea.',
     streaming: 'Modelul transmite răspunsul.',
@@ -194,7 +203,7 @@ export const ro: typeof en = {
     selectedLocked: (name: string) => `Selectat · ${name} · execuție blocată`,
     selected: (name: string) => `Selectat · ${name}`,
     metricsNote:
-      'Datele ultimei rulări. Serverul local măsoară duratele și calculează valorile derivate pe baza numărului de tokeni raportat de furnizor și a timpului de decodare măsurat. Valorile raportate de furnizor provin de la serverul modelului. Câmpurile indisponibile nu au fost furnizate.',
+      'Datele ultimei rulări. Gateway-ul măsoară duratele și calculează valorile derivate pe baza numărului de tokeni raportat de furnizor și a timpului de decodare măsurat. Valorile raportate de furnizor provin de la serverul modelului. Câmpurile indisponibile nu au fost furnizate.',
     incomplete: (reason: string) => `Inferență incompletă: ${reason}`,
     failed: (reason: string) => `Inferența a eșuat: ${reason}`,
     serverLimit: (limit: string) => `Limita serverului: ${limit}.`,
@@ -218,7 +227,7 @@ export const ro: typeof en = {
     introOffline:
       'Spațiu dedicat completării de text cu modele de bază. Nu este conectat niciun backend compatibil, astfel încât generarea rămâne dezactivată și nimic nu este simulat.',
     introReady:
-      'Continuă un prefix de text cu un model local compatibil. Promptul este trimis ca text brut, fără șabloane de conversație sau instrucțiuni de sistem, iar telemetria afișată este doar cea măsurată.',
+      'Continuă un prefix de text cu un model compatibil. Promptul este trimis ca text brut, fără șabloane de conversație sau instrucțiuni de sistem, iar telemetria afișată este doar cea măsurată.',
     introLocked:
       'Spațiu dedicat completării de text cu modele de bază. Generarea rămâne dezactivată până la aprobarea explicită a inferenței.',
     unavailable: 'Indisponibilă',
@@ -228,11 +237,13 @@ export const ro: typeof en = {
     modelHint:
       'Sunt listate doar modelele detectate care declară capacitatea de completare text. Selectarea unui model nu îl încarcă și nu pornește inferența.',
     noCompatibleModel: 'Niciun backend compatibil pentru completare conectat',
+    modelUnavailable: (id: string) => `${id} — indisponibil`,
+    modelUnavailableHint: (id: string) => `${id} nu este disponibil. Nu a fost înlocuit automat; selectați alt model autorizat sau așteptați releul.`,
     catalogueTitle: 'Catalog de modele',
     catalogueBase: 'Model lingvistic de bază',
     catalogueTask: 'Doar completare text — nu este un chatbot sau asistent instruit',
     catalogueStatus: 'Doar în catalog · neconectat',
-    catalogueHint: (id: string) => `${id} apare doar ca intrare de catalog; nu este conectat și nu poate genera până când un operator nu verifică un backend local.`,
+    catalogueHint: (id: string) => `${id} apare doar ca intrare de catalog; nu este conectat și nu poate genera până când un operator nu verifică un backend.`,
     promptLabel: 'Text de pornire (prefix)',
     promptHint:
       'Trimis verbatim ca text brut; nu se adaugă șablon de conversație, roluri sau instrucțiuni de sistem. Spațiile de la final sunt păstrate.',
@@ -259,9 +270,9 @@ export const ro: typeof en = {
     warnIncompatible:
       'Generarea este dezactivată — selectează mai întâi un model cu capacitate de completare text.',
     outputReadyHint:
-      'Continuarea este transmisă de modelul local selectat prin serverul local. Promptul și continuarea rămân separate.',
+      'Continuarea este transmisă de modelul selectat prin gateway. Promptul și continuarea rămân separate.',
     outputStreamingHint:
-      'Se transmite continuarea de la modelul local selectat prin serverul local — apasă „Oprește” pentru a anula.',
+      'Se transmite continuarea de la modelul selectat prin gateway — apasă „Oprește” pentru a anula.',
     waiting: 'Se așteaptă primul token…',
     streaming: 'Se generează continuarea…',
     complete: 'Generarea s-a încheiat.',
@@ -326,12 +337,12 @@ export const ro: typeof en = {
     memoryLabel: (peak: string, baseline: string, post: string) =>
       `Memorie placă video: maxim ${peak} MB (întreaga placă; inițial ${baseline}, după rulare ${post}), contor de sistem`,
     memoryDetail: (baseline: string, peak: string, post: string) =>
-      `Serverul local citește memoria dedicată a întregii plăci video prin contorul de sistem Windows (inițial ${baseline} → maxim observat ${peak} → după rulare ${post}). Valoarea include toate procesele care folosesc GPU-ul, nu doar memoria video utilizată de model.`,
+      `Gateway-ul citește memoria dedicată a întregii plăci video prin contorul de sistem Windows (inițial ${baseline} → maxim observat ${peak} → după rulare ${post}). Valoarea include toate procesele care folosesc GPU-ul, nu doar memoria video utilizată de model.`,
   },
   models: {
     readOnly: 'Doar consultare',
     intro:
-      'Aici apar modelele raportate de serverul local și de furnizorii săi locali. Aici nu se încarcă și nu se elimină modele din memorie, nu se descarcă modele de pe internet și nu se pornește inferența. Afișează doar metadatele disponibile, fără a presupune că un model este încărcat. Alege un model eligibil pentru conversație și laborator.',
+      'Aici apar modelele raportate de gateway și de furnizorii săi. Aici nu se încarcă și nu se elimină modele din memorie, nu se descarcă modele de pe internet și nu se pornește inferența. Afișează doar metadatele disponibile, fără a presupune că un model este încărcat. Alege un model eligibil pentru conversație și laborator.',
     selection: 'Model pentru conversație și laborator',
     selected: 'Selectat',
     noEligible: 'Niciun model eligibil',
@@ -346,9 +357,11 @@ export const ro: typeof en = {
     selectionHint: 'Selectarea unui model nu pornește inferența și nu încarcă modelul în memorie.',
     discovered: 'Modele detectate',
     refresh: 'Actualizează lista',
-    loading: 'Se verifică lista de modele disponibile pe serverul local și la furnizori…',
+    loading: 'Se verifică lista de modele disponibile pe gateway și la furnizori…',
     unreachable:
-      'Serverul a răspuns, dar niciun furnizor configurat nu este accesibil. Verifică dacă Ollama sau LM Studio rulează la adresa locală configurată, apoi actualizează lista.',
+      'Gateway-ul a răspuns, dar niciun furnizor configurat nu este accesibil. Verifică dacă Ollama sau LM Studio rulează la adresa configurată, apoi actualizează lista.',
+    disabledNotice:
+      'Gateway-ul este conectat și răspunde. Inferența este dezactivată, iar niciun furnizor de modele nu este disponibil; biblioteca rămâne doar pentru consultare.',
     filters: 'Filtrează modelele detectate',
     search: 'Caută modele',
     placeholder: 'Nume, furnizor, cuantizare…',
@@ -361,7 +374,7 @@ export const ro: typeof en = {
     chatOnly: 'Doar modele pentru conversații',
     clear: 'Elimină filtrele',
     empty:
-      'Serverul este conectat, dar nu a raportat niciun model. Este posibil ca furnizorii să nu aibă modele disponibile sau ca serverul să nu le permită.',
+      'Gateway-ul este conectat, dar nu a raportat niciun model. Este posibil ca furnizorii să nu aibă modele disponibile sau ca gateway-ul să nu le permită.',
     noMatch: 'Niciun model nu corespunde filtrelor selectate.',
     noProviderMatch: 'Niciun model de la acest furnizor nu corespunde filtrelor selectate.',
     eligible: 'Permite conversații',
@@ -507,7 +520,7 @@ export const ro: typeof en = {
     reviewOnly: 'Doar evaluare manuală. Codul generat nu se execută niciodată.',
     repositoryCorpus: 'Corpus din sursa de încredere',
     offlineIntro: 'Corpusul verificat poate fi consultat doar prin serverul local. Pornește serverul cu',
-    offlineEnd: ', apoi revino la această pagină. Nu se simulează rezultate în lipsa conexiunii.',
+    offlineEnd: ' Nu se simulează rezultate în lipsa conexiunii.',
     suiteError: 'Suita de teste nu a putut fi încărcată:',
     trustedSource: 'Depozit de cod verificat',
     reviewSummary: (draft: number, approved: number) =>
@@ -653,7 +666,7 @@ export const ro: typeof en = {
       'Istoricul exporturilor nu se salvează. Interfața nu păstrează informații despre exporturile anterioare. La fiecare descărcare se generează un raport nou din rulările reale selectate.',
     offline:
       'nu răspunde. Lista rulărilor și exportul rapoartelor nu sunt disponibile. Pornește serverul cu',
-    offlineEnd: '. Nu se simulează înregistrări sau rapoarte.',
+    offlineEnd: ' Nu se simulează înregistrări sau rapoarte.',
     disabled:
       'pentru a înregistra rulările local, apoi finalizează o rulare reală înainte de a exporta un raport. Nu se simulează rezultate și nu se salvează date demonstrative. Fără rulări reale înregistrate nu se pot genera rapoarte.',
     cli: 'La generarea rapoartelor se aplică aceleași măsuri de protecție a datelor ca în cazul comenzii locale',
@@ -681,15 +694,27 @@ export const ro: typeof en = {
       'Raport PDF generat local din versiunea HTML cu date protejate, folosind un browser Chromium instalat.',
   },
   settings: {
+    gatewayOnline: 'Gateway conectat',
+    inferenceOn: 'Inferență activată',
+    inferenceOff: 'Inferență dezactivată',
+    providerConnected: 'Furnizor conectat',
+    providerDisconnected: 'Furnizor deconectat',
+    modelAvailable: 'Model disponibil',
+    modelUnavailable: 'Model indisponibil',
+    adminPolicy: 'Politica modelului · doar administratori',
+    relay: 'Generare prin releu',
+    digest: 'Amprentă verificată',
+    policyHint: 'Doar pentru consultare. Modificările necesită verificare și o nouă implementare.',
+    memberLimit: (bytes: number, requests: number) => `Prefix: ${bytes} octeți UTF-8. ${requests} cereri pe minut pentru fiecare membru.`,
     readOnly: 'Diagnostic · doar citire',
     intro:
-      'Verifică starea conexiunii, configurația furnizorilor, confidențialitatea, limitele de generare și autorizarea inferenței. Setările serverului și ale furnizorilor sunt stabilite la pornire prin variabile de mediu și nu pot fi modificate din browser. Nu se afișează secrete sau căi de acces private.',
+      'Verifică starea conexiunii, configurația furnizorilor, confidențialitatea, limitele de generare și autorizarea inferenței. Setările gateway-ului și ale furnizorilor sunt stabilite la pornire prin variabile de mediu și nu pot fi modificate din browser. Nu se afișează secrete sau căi de acces private.',
     checking: 'Se verifică…',
     check: 'Verifică din nou',
     loading: 'Se încarcă datele de diagnostic',
     reading: 'Se citesc configurația serverului și starea furnizorilor…',
     unavailable: 'Datele de diagnostic nu sunt disponibile',
-    connection: 'Conexiune și diagnostic pentru serverul local',
+    connection: 'Conexiune și diagnostic pentru gateway',
     refresh: 'Actualizează datele',
     version: 'Versiunea serverului',
     address: 'Adresa locală',
@@ -700,8 +725,7 @@ export const ro: typeof en = {
     noAuthentication: 'Fără autentificare (acces exclusiv local)',
     checked: 'Ultima verificare',
     noOrigins: 'niciuna configurată',
-    connectionNote:
-      '. Serverul nu autentifică utilizatorii deoarece acceptă exclusiv conexiuni locale. Nu îl expune niciodată printr-un proxy sau tunel.',
+    connectionNote: '. Autentificarea și verificarea originii sunt gestionate de gateway.',
     authorisation: 'Autorizarea inferenței',
     byEnvironment: 'Activată prin configurare',
     defaultOff: 'Dezactivată implicit',
@@ -738,8 +762,7 @@ export const ro: typeof en = {
     providerOff: 'Dezactivat prin configurare (off)',
     probe: 'Verificarea conexiunii',
     notProbed: 'Neverificată',
-    providerHint:
-      'La pornirea serverului, adresele furnizorilor sunt fixate la adrese URL locale validate. Datele din cereri nu pot schimba aceste adrese. Funcțiile și metadatele modelelor detectate apar în biblioteca de modele, doar pentru consultare.',
+    providerHint: 'Descoperirea este doar pentru consultare. Disponibilitatea unui model nu activează inferența.',
     limits: 'Limite de generare și execuție',
     enforced: 'Impuse de server',
     defaultLimit: 'Limită implicită de tokeni pe răspuns',
@@ -802,8 +825,7 @@ export const ro: typeof en = {
     preferredFormat: 'Formatul preferat pentru rapoarte',
     preferenceHint:
       'Preferința este salvată doar în acest browser. Nu afectează inferența, securitatea sau setările serverului.',
-    noConnection: 'nu răspunde. Datele de diagnostic nu sunt disponibile. Pornește serverul cu',
-    offlineHint: 'într-un terminal, apoi verifică din nou. Nu se simulează date în lipsa conexiunii.',
+    noConnection: 'Gateway indisponibil. Reîncearcă sau contactează administratorul.',
     error: 'Setările serverului local nu au putut fi încărcate:',
     snapshot: (checked: string | null) =>
       `Ultima verificare a serverului: ${checked ?? 'în așteptare'}. Origini permise în browser:`,

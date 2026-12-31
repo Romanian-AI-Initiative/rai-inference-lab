@@ -1,0 +1,10 @@
+# Generation-approval overlay only. The production compose.yaml already enables
+# private discovery through the read-only relay socket with generation pinned
+# off. Apply this overlay only after separate Founder approval for an isolated
+# smoke test, with host relay generation temporarily enabled and both flags set
+# explicitly. Never use it for the member-wide production deployment.
+services:
+  app:
+    environment:
+      RAI_GATEWAY_ENABLE_INFERENCE: ${RAI_PRIVATE_ENABLE_INFERENCE:-false}
+      RAI_DEPLOY_ALLOW_INFERENCE: ${RAI_DEPLOY_ALLOW_INFERENCE:-false}

@@ -124,7 +124,7 @@ Cancellation is client-driven abort of the HTTP request; the gateway aborts the 
 
 - In local mode the gateway remains loopback-only with Host/Origin validation and no anonymous public exposure.
 - In the optional GitHub OAuth deployment, `/api/completion` is under the same gateway session middleware as `/api/chat`: valid session required, unsafe `POST` requires exact `Origin` equal to the public origin and `X-RAI-CSRF` equal to the session-bound token. No authentication or CSRF protection is weakened.
-- Public deployment (`compose.yaml`) pins `RAI_GATEWAY_ENABLE_INFERENCE=false`, `RAI_GATEWAY_OLLAMA_URL=off`, `RAI_GATEWAY_LMSTUDIO_URL=off`; `POST /api/completion` returns `503 inference_disabled`.
+- Public deployment (`compose.yaml`) enables application inference for authenticated RAI contributors via the private relay only after approved redeploy, keeps `RAI_GATEWAY_OLLAMA_URL=off` and `RAI_GATEWAY_LMSTUDIO_URL=off`, and requires the host relay generation gate to be approved separately.
 - Gateway logs record method/path/status/timing and fixed event codes; prompts, continuations, seeds and tokens are never logged by default.
 - Opt-in run records accept `kind: "completion"`; prompts remain SHA-256-redacted by default and output is stored only as digest/length in records.
 

@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { performance } from 'node:perf_hooks'
+import { PrivateOllamaAdapter } from './adapters/privateOllama.ts'
+import { MemberQuota } from './memberQuota.ts'
+import { MAX_PREFIX_BYTES, RAI_150M_MODEL_REF, validPrefix } from './privateOllamaPolicy.ts'
 import { CpuAdapter, CPU_MODEL } from './adapters/cpu.ts'
 import { createAdapters } from './adapters/registry.ts'
 import { createGitHubAuthClient, type GitHubAuthClient } from './auth/github.ts'
@@ -62,6 +65,9 @@ interface ProviderHealth {
   reachable: boolean
   latencyMs?: number
   error?: string
+  generationAllowed?: boolean
+  modelAvailable?: boolean
+  revision?: string | null
 }
 
 interface DiscoveredProvider {
@@ -132,8 +138,10 @@ function roundMs(value: number): number {
 }
 
 export function createGateway(config: GatewayConfig, deps: GatewayDependencies = {}): Server {
+  if (config.privateOllama && !config.auth) throw new Error('GitHub authentication required.')
+  const quota = new MemberQuota()
   const adapters =
-    deps.adapters ?? (config.cpuEnabled ? [new CpuAdapter()] :
+    deps.adapters ?? (config.privateOllama ? [new PrivateOllamaAdapter()] : config.cpuEnabled ? [new CpuAdapter()] :
     createAdapters(config.providers, {
       lmstudioReasoningOffModels: config.lmstudioReasoningOffModels,
     }))
@@ -169,6 +177,15 @@ export function createGateway(config: GatewayConfig, deps: GatewayDependencies =
   async function probeHealth(adapter: InferenceAdapter): Promise<ProviderHealth> {
     const startedAt = now()
     try {
+      if (adapter instanceof PrivateOllamaAdapter) {
+        const info = await adapter.discover(AbortSignal.timeout(config.discoveryTimeoutMs))
+        const preferredRef = config.allowedModels?.find((ref) => ref === RAI_150M_MODEL_REF) ??
+          config.allowedModels?.[0] ?? RAI_150M_MODEL_REF
+        const preferredRaw = preferredRef.startsWith('ollama:') ? preferredRef.slice('ollama:'.length) : null
+        const preferredModel = info.models.find((model) => model.id === preferredRaw) ?? info.models[0]
+        return { id: adapter.id, reachable: true, latencyMs: roundMs(now() - startedAt),
+          revision: preferredModel?.revision ?? null, generationAllowed: info.enabled, modelAvailable: info.models.length > 0 }
+      }
       await adapter.health(AbortSignal.timeout(config.discoveryTimeoutMs))
       return { id: adapter.id, reachable: true, latencyMs: roundMs(now() - startedAt) }
     } catch (error) {
@@ -192,7 +209,7 @@ export function createGateway(config: GatewayConfig, deps: GatewayDependencies =
           const metadata = normaliseModelMetadata(model.metadata)
           return {
             id: `${adapter.id}:${model.id}`,
-            label: model.id,
+            label: model.label ?? model.id,
             provider: adapter.id,
             capabilities: model.capabilities,
             availability: model.availability,
@@ -225,14 +242,18 @@ export function createGateway(config: GatewayConfig, deps: GatewayDependencies =
         ok: true,
         service: 'rai-inference-gateway',
         version: GATEWAY_VERSION,
-        inferenceEnabled: config.inferenceEnabled,
+        inferenceEnabled: config.inferenceEnabled && (!config.privateOllama || providers[0]?.generationAllowed === true),
         requireResidentModel: config.requireResidentModel,
+        ...(config.privateOllama ? {
+          defaultCompletionModel: config.allowedModels?.includes(RAI_150M_MODEL_REF) ? RAI_150M_MODEL_REF : null,
+        } : {}),
         limits: {
+          ...(config.privateOllama ? { maxPrefixBytes: MAX_PREFIX_BYTES } : {}),
           maxOutputTokens: config.maxOutputTokens,
           defaultMaxTokens: config.defaultMaxTokens,
         },
         offline,
-        providers,
+        providers: providers.map(({ id, reachable, latencyMs, error }) => ({ id, reachable, latencyMs, error })),
         checkedAt: new Date().toISOString(),
       },
       cors,
@@ -247,7 +268,8 @@ export function createGateway(config: GatewayConfig, deps: GatewayDependencies =
       {
         models: results.flatMap((result) => result.models),
         providers: results.map((result) => result.provider),
-        catalogue: results.some((r) => r.models.some((m) => m.id === `cpu:${CPU_MODEL}`)) ? [] : MODEL_CATALOGUE,
+        catalogue: results.some((r) => r.models.some((m) =>
+          m.id === `cpu:${CPU_MODEL}` || m.id === RAI_150M_MODEL_REF)) ? [] : MODEL_CATALOGUE,
         fetchedAt: new Date().toISOString(),
       },
       cors,
@@ -259,6 +281,7 @@ export function createGateway(config: GatewayConfig, deps: GatewayDependencies =
     res: ServerResponse,
     cors: Record<string, string>,
     kind: 'chat' | 'lab' | 'completion',
+    memberId: number | undefined,
   ): Promise<void> {
     const contentType = req.headers['content-type']
     if (
@@ -301,6 +324,13 @@ export function createGateway(config: GatewayConfig, deps: GatewayDependencies =
       throw new GatewayError('model_not_found', 'The requested model is not available.')
     }
 
+    if (config.privateOllama) {
+      if (memberId === undefined) throw new GatewayError('unauthenticated', 'Sign in is required.')
+      if (kind !== 'completion') throw new GatewayError('capability_mismatch', 'Completion only.')
+      if (!validPrefix(completionPrompt)) throw new GatewayError('payload_too_large', 'Private prefix exceeds 512 UTF-8 bytes.')
+      quota.take(memberId, now())
+      if (activeRuns >= 1) throw new GatewayError('overloaded', 'Gateway busy.')
+    }
     const separator = modelRef.indexOf(':')
     const providerId = modelRef.slice(0, separator)
     const rawModelId = modelRef.slice(separator + 1)
@@ -792,9 +822,10 @@ export function createGateway(config: GatewayConfig, deps: GatewayDependencies =
     }
   }
 
-  async function handleSettings(res: ServerResponse, cors: Record<string, string>): Promise<void> {
+  async function handleSettings(res: ServerResponse, cors: Record<string, string>, admin: boolean): Promise<void> {
     const providers = await Promise.all(adapters.map((adapter) => probeHealth(adapter)))
     const payload = buildSettingsPayload(config, providers, {
+      admin,
       checkedAt: new Date().toISOString(),
       nodeVersion: process.version,
     })
@@ -931,6 +962,8 @@ export function createGateway(config: GatewayConfig, deps: GatewayDependencies =
         return
       }
 
+      let memberId: number | undefined
+      let admin = false
       if (authService !== null) {
         if (pathname.startsWith('/api/auth/')) {
           const handled = await authService.handleRequest(req, res, pathname, cors)
@@ -940,7 +973,9 @@ export function createGateway(config: GatewayConfig, deps: GatewayDependencies =
  // Every remaining API route requires a verified GitHub OAuth session in
  // github / github-basic modes. The check lives in the gateway itself, so it
  // cannot be bypassed by calling the loopback API directly.
-        await authService.authenticateRequest(req, res)
+        const member = await authService.authenticateRequest(req, res)
+        memberId = member.githubUserId
+        admin = member.role === 'admin'
       }
 
       if (pathname === '/api/health') {
@@ -955,7 +990,7 @@ export function createGateway(config: GatewayConfig, deps: GatewayDependencies =
       }
       if (pathname === '/api/settings') {
         if (req.method !== 'GET') throw new GatewayError('method_not_allowed', 'Use GET for /api/settings.')
-        await handleSettings(res, cors)
+        await handleSettings(res, cors, admin)
         return
       }
       if (pathname === '/api/benchmarks') {
@@ -995,17 +1030,17 @@ export function createGateway(config: GatewayConfig, deps: GatewayDependencies =
       }
       if (pathname === '/api/chat') {
         if (req.method !== 'POST') throw new GatewayError('method_not_allowed', 'Use POST for /api/chat.')
-        await handleInference(req, res, cors, 'chat')
+        await handleInference(req, res, cors, 'chat', memberId)
         return
       }
       if (pathname === '/api/completion') {
         if (req.method !== 'POST') throw new GatewayError('method_not_allowed', 'Use POST for /api/completion.')
-        await handleInference(req, res, cors, 'completion')
+        await handleInference(req, res, cors, 'completion', memberId)
         return
       }
       if (pathname === '/api/lab/run') {
         if (req.method !== 'POST') throw new GatewayError('method_not_allowed', 'Use POST for /api/lab/run.')
-        await handleInference(req, res, cors, 'lab')
+        await handleInference(req, res, cors, 'lab', memberId)
         return
       }
       throw new GatewayError('not_found', 'Route not found.')

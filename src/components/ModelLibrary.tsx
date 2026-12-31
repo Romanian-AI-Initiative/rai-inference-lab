@@ -204,17 +204,19 @@ export function ModelLibrary({
 
           {!refreshing && !gatewayReachable && (
             <div className={kit.emptyState} role="status">
-              <strong>{t.common.offline}.</strong> {t.models.offline}{' '}
-              <code>http://127.0.0.1:8787</code> {t.models.start}{' '}
-              <code>npm run gateway</code>{t.models.thenRefresh}
+              {t.settings.noConnection}
             </div>
           )}
 
           {gatewayReachable && !gatewayOnline && (
-            <div className={kit.warningBox} role="status">
+            <div
+              className={inferenceEnabled ? kit.warningBox : kit.infoBox}
+              role="status"
+              data-tone={inferenceEnabled ? 'warning' : 'info'}
+            >
               <InfoIcon size={16} />
               <span>
-                {t.models.unreachable}
+                {inferenceEnabled ? t.models.unreachable : t.models.disabledNotice}
               </span>
             </div>
           )}

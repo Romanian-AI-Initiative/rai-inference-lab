@@ -22,6 +22,7 @@ interface ChatWorkspaceProps {
   draft: string
   onDraftChange: (value: string) => void
   gatewayOnline: boolean
+  gatewayReachable: boolean
   inferenceEnabled: boolean
   executionAllowed: boolean
   models: GatewayModel[]
@@ -40,6 +41,7 @@ export function ChatWorkspace({
   draft,
   onDraftChange,
   gatewayOnline,
+  gatewayReachable,
   inferenceEnabled,
   executionAllowed,
   models,
@@ -70,35 +72,57 @@ export function ChatWorkspace({
         ? t.chat.found(models.length)
         : `${t.chat.found(models.length)} ${t.chat.selectEligible}`
       : `${t.chat.found(models.length)} ${t.chat.awaitingApproval}`
-    : gatewayOnline
+    : gatewayReachable
       ? t.chat.noneFound
       : t.chat.selectOffline
 
-  const sendHintText = !gatewayOnline
+  // Real failures (gateway unreachable, or inference enabled with no provider)
+  // keep warning styling. Intentional disabling and model selection are
+  // expected operational states and use neutral informational styling.
+  const failure = !gatewayReachable || (inferenceEnabled && !gatewayOnline)
+  const sendHintText = !gatewayReachable
     ? t.chat.sendOffline
     : !inferenceEnabled
-      ? t.chat.sendLocked
-      : !executionAllowed
-        ? t.chat.sendIneligible
-        : t.chat.sendReady
+      ? gatewayOnline
+        ? t.chat.sendLocked
+        : t.chat.sendOffline
+      : !gatewayOnline
+        ? t.chat.sendOffline
+        : !executionAllowed
+          ? t.chat.sendIneligible
+          : t.chat.sendReady
+  const sendHintTone = failure ? 'warning' : executionAllowed ? 'ready' : 'info'
 
-  const subtitle = !gatewayOnline
+  const subtitle = !gatewayReachable
     ? t.chat.introOffline
-    : inferenceEnabled
-      ? t.chat.introReady
-      : t.chat.introLocked
+    : !inferenceEnabled
+      ? t.chat.introLocked
+      : !gatewayOnline
+        ? t.chat.introOffline
+        : executionAllowed
+          ? t.chat.introReady
+          : t.chat.introSelect
 
-  const emptyText = !gatewayOnline
+  const emptyText = !gatewayReachable
     ? t.chat.emptyOffline
-    : inferenceEnabled
-      ? t.chat.emptyReady
-      : t.chat.emptyLocked
+    : !inferenceEnabled
+      ? t.chat.emptyLocked
+      : !gatewayOnline
+        ? t.chat.emptyOffline
+        : executionAllowed
+          ? t.chat.emptyReady
+          : t.chat.emptySelect
 
-  const thirdFactLabel = gatewayOnline
-    ? inferenceEnabled
-      ? t.chat.live
-      : t.chat.locked
-    : t.chat.offline
+  const thirdFactTone = executionAllowed ? 'ok' : failure ? 'warning' : 'info'
+  const thirdFactLabel = executionAllowed
+    ? t.chat.live
+    : failure
+      ? t.chat.offline
+      : !inferenceEnabled
+        ? gatewayOnline
+          ? t.chat.locked
+          : t.chat.offline
+        : t.chat.selectEligible
 
   const composerPlaceholder = executionAllowed
     ? t.chat.placeholder
@@ -170,7 +194,7 @@ export function ChatWorkspace({
           <h1 id="chat-title" className={styles.title}>
             {t.pages.chat}
           </h1>
-          <Badge tone="local">{t.chat.preview}</Badge>
+          <Badge tone="neutral">{t.chat.preview}</Badge>
         </div>
         <p className={styles.subtitle}>{subtitle}</p>
       </header>
@@ -193,11 +217,14 @@ export function ChatWorkspace({
                 <CheckIcon size={13} className={styles.factOk} />
                 {t.chat.privateDraft}
               </li>
-              <li className={styles.fact}>
-                {gatewayOnline && inferenceEnabled ? (
+              <li className={styles.fact} data-tone={thirdFactTone}>
+                {thirdFactTone === 'ok' ? (
                   <CheckIcon size={13} className={styles.factOk} />
                 ) : (
-                  <LockIcon size={13} className={styles.factLocked} />
+                  <LockIcon
+                    size={13}
+                    className={thirdFactTone === 'warning' ? styles.factLocked : styles.factNeutral}
+                  />
                 )}
                 {thirdFactLabel}
               </li>
@@ -407,9 +434,16 @@ export function ChatWorkspace({
 
         <p
           id="send-hint"
-          className={`${styles.sendHint} ${executionAllowed ? styles.sendHintReady : ''}`}
+          className={`${styles.sendHint} ${
+            sendHintTone === 'warning'
+              ? styles.sendHintWarning
+              : sendHintTone === 'ready'
+                ? styles.sendHintReady
+                : styles.sendHintInfo
+          }`}
+          data-tone={sendHintTone}
         >
-          {executionAllowed ? <InfoIcon size={14} /> : <LockIcon size={14} />}
+          {sendHintTone === 'warning' ? <LockIcon size={14} /> : <InfoIcon size={14} />}
           <span>{sendHintText}</span>
         </p>
       </form>

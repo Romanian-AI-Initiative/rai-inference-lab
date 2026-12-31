@@ -53,7 +53,7 @@ const observedMemory = {
   note: 'Whole-adapter dedicated GPU memory observed on Windows via system performance counters; includes all GPU consumers and is not model-specific VRAM.',
 }
 
-test('parseGatewayLimits accepts valid server limits and rejects malformed or sub-128 limits', () => {
+test('parseGatewayLimits accepts valid server limits including small approved caps and rejects malformed limits', () => {
   assert.deepEqual(parseGatewayLimits({ maxOutputTokens: 256, defaultMaxTokens: 128 }), {
     maxOutputTokens: 256,
     defaultMaxTokens: 128,
@@ -62,14 +62,22 @@ test('parseGatewayLimits accepts valid server limits and rejects malformed or su
     maxOutputTokens: 4096,
     defaultMaxTokens: 1024,
   })
+  assert.deepEqual(parseGatewayLimits({ maxOutputTokens: 32, defaultMaxTokens: 32, maxPrefixBytes: 512 }), {
+    maxOutputTokens: 32,
+    defaultMaxTokens: 32,
+    maxPrefixBytes: 512,
+  })
+  assert.deepEqual(parseGatewayLimits({ maxOutputTokens: 64, defaultMaxTokens: 64 }), {
+    maxOutputTokens: 64,
+    defaultMaxTokens: 64,
+  })
   for (const invalid of [
     undefined,
     null,
     'x',
     {},
     { maxOutputTokens: 0, defaultMaxTokens: 1 },
-    { maxOutputTokens: 64, defaultMaxTokens: 64 },
-    { maxOutputTokens: 127, defaultMaxTokens: 64 },
+    { maxOutputTokens: -1, defaultMaxTokens: 1 },
     { maxOutputTokens: 5000, defaultMaxTokens: 1 },
     { maxOutputTokens: 256, defaultMaxTokens: 512 },
     { maxOutputTokens: 256, defaultMaxTokens: 1.5 },
@@ -130,12 +138,18 @@ test('resolveLabTokenLimits aligns arbitrary ceilings/defaults and falls back de
     step: 128,
     default: 1024,
   })
- // Malformed or sub-128 limits fall back to the approved client defaults.
+ // Small valid server ceilings (for example the approved 32-token cap) are honored exactly.
+  assert.deepEqual(resolveLabTokenLimits({ maxOutputTokens: 32, defaultMaxTokens: 32 }), {
+    min: 1,
+    max: 32,
+    step: 1,
+    default: 32,
+  })
   assert.deepEqual(resolveLabTokenLimits({ maxOutputTokens: 64, defaultMaxTokens: 64 }), {
-    min: 128,
-    max: 4096,
-    step: 128,
-    default: 1024,
+    min: 1,
+    max: 64,
+    step: 1,
+    default: 64,
   })
   assert.deepEqual(resolveLabTokenLimits({ maxOutputTokens: Number.NaN, defaultMaxTokens: 128 }), {
     min: 128,
@@ -162,9 +176,10 @@ test('resolveLabMaxTokensValue uses explicit touched state and aligns to the sli
   assert.equal(resolveLabMaxTokensValue(1024, null, false), 1024)
   assert.equal(resolveLabMaxTokensValue(256, null, true), 256)
   assert.equal(resolveLabMaxTokensValue(9999, null, true), 4096)
- // Malformed limits passed directly fall back defensively.
-  assert.equal(resolveLabMaxTokensValue(1024, { maxOutputTokens: 64, defaultMaxTokens: 64 }, false), 1024)
-  assert.equal(resolveLabMaxTokensValue(1024, { maxOutputTokens: 64, defaultMaxTokens: 64 }, true), 1024)
+ // Small valid ceilings are honored; NaN limits still fall back defensively.
+  assert.equal(resolveLabMaxTokensValue(1024, { maxOutputTokens: 64, defaultMaxTokens: 64 }, false), 64)
+  assert.equal(resolveLabMaxTokensValue(1024, { maxOutputTokens: 64, defaultMaxTokens: 64 }, true), 64)
+  assert.equal(resolveLabMaxTokensValue(1024, { maxOutputTokens: Number.NaN, defaultMaxTokens: 128 }, false), 1024)
 })
 
 test('provenance labels distinguish measured, provider, derived, observed and unavailable', () => {
