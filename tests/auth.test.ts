@@ -292,6 +292,38 @@ test('sign-in page is script-free, escapes organisation text and maps fixed erro
   assert.equal(AUTH_PAGE_HEADERS['Cache-Control'], 'no-store')
 })
 
+test('sign-in page keeps missing sessions clean, expired sessions neutral and real errors prominent', () => {
+  const clean = renderLoginPage('session_required', 'Romanian-AI-Initiative', 'ro')
+  assert.match(clean, /Autentifică-te cu GitHub/)
+  assert.match(clean, /<html lang="ro">/)
+  assert.doesNotMatch(clean, /class="alert"|class="notice"|role="alert"|role="status"/)
+  assert.equal(loginErrorMessage('session_required'), null)
+
+  const expiredRo = renderLoginPage('session_required', 'Romanian-AI-Initiative', 'ro', true)
+  assert.match(expiredRo, /class="notice" role="status"/)
+  assert.match(expiredRo, /Sesiunea ta nu mai este activă/)
+  assert.match(expiredRo, /lang=en&amp;error=session_required/)
+  assert.doesNotMatch(expiredRo, /class="alert"|role="alert"/)
+  assert.equal((expiredRo.match(/class="notice"/g) ?? []).length, 1)
+
+  const expiredEn = renderLoginPage('session_required', 'Romanian-AI-Initiative', 'en', true)
+  assert.match(expiredEn, /class="notice" role="status"/)
+  assert.match(expiredEn, /Your session is no longer active/)
+  assert.doesNotMatch(expiredEn, /class="alert"|role="alert"/)
+
+  const oauth = renderLoginPage('oauth_failed', 'Org', 'en')
+  assert.match(oauth, /class="alert" role="alert"/)
+  assert.match(oauth, /could not be completed/)
+
+  const denied = renderLoginPage('access_denied', 'Org', 'ro')
+  assert.match(denied, /class="alert" role="alert"/)
+  assert.match(denied, /Acces refuzat/)
+
+  const unavailable = renderLoginPage('auth_unavailable', 'Org')
+  assert.match(unavailable, /class="alert" role="alert"/)
+  assert.match(unavailable, /temporarily unavailable/)
+})
+
 test('auth configuration defaults to basic mode and validates GitHub OAuth env strictly', () => {
   const basic = loadConfigFromEnv({})
   assert.equal(basic.authMode, 'basic')
@@ -801,6 +833,38 @@ test('sign-in page, methods and unknown auth routes behave safely', async (t) =>
   assert.match(page.body, /Romanian-AI-Initiative/)
   assert.equal(page.body.includes('test-client-secret'), false)
 
+  const missingSession = await rawRequest(fixture.gateway.baseUrl, {
+    path: '/api/auth/login?error=session_required',
+  })
+  assert.equal(missingSession.status, 200)
+  assert.match(missingSession.body, /Autentifică-te cu GitHub/)
+  assert.doesNotMatch(missingSession.body, /class="alert"|class="notice"|role="alert"|role="status"/)
+
+  const expiredSession = await rawRequest(fixture.gateway.baseUrl, {
+    path: '/api/auth/login?error=session_required',
+    headers: { Cookie: '__Host-rai_session=stale-session-id' },
+  })
+  assert.equal(expiredSession.status, 200)
+  assert.match(expiredSession.body, /class="notice" role="status"/)
+  assert.match(expiredSession.body, /Sesiunea ta nu mai este activă/)
+  assert.doesNotMatch(expiredSession.body, /class="alert"|role="alert"/)
+  assert.match(expiredSession.body, /lang=en&amp;error=session_required/)
+
+  const expiredSessionEn = await rawRequest(fixture.gateway.baseUrl, {
+    path: '/api/auth/login?error=session_required&lang=en',
+    headers: { Cookie: '__Host-rai_session=stale-session-id' },
+  })
+  assert.match(expiredSessionEn.body, /class="notice" role="status"/)
+  assert.match(expiredSessionEn.body, /Your session is no longer active/)
+  assert.match(expiredSessionEn.body, /Sign in with GitHub/)
+  assert.doesNotMatch(expiredSessionEn.body, /class="alert"|role="alert"/)
+
+  const failedOAuth = await rawRequest(fixture.gateway.baseUrl, {
+    path: '/api/auth/login?error=oauth_failed&lang=en',
+  })
+  assert.match(failedOAuth.body, /class="alert" role="alert"/)
+  assert.match(failedOAuth.body, /could not be completed/)
+
   const errorPage = await rawRequest(fixture.gateway.baseUrl, {
     path: '/api/auth/login?error=membership_required',
   })
@@ -827,6 +891,13 @@ test('sign-in page, methods and unknown auth routes behave safely', async (t) =>
   })
   assert.equal(redirect.status, 302)
   assert.equal(redirect.headers.location, '/')
+
+  const validSessionWithStaleRedirect = await rawRequest(fixture.gateway.baseUrl, {
+    path: '/api/auth/login?error=session_required',
+    headers: { Cookie: sessionCookie },
+  })
+  assert.equal(validSessionWithStaleRedirect.status, 302)
+  assert.equal(validSessionWithStaleRedirect.headers.location, '/')
 
   const wrongMethodStart = await rawRequest(fixture.gateway.baseUrl, {
     method: 'POST',

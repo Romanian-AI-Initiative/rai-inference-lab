@@ -209,10 +209,14 @@ export function ModelLibrary({
           )}
 
           {gatewayReachable && !gatewayOnline && (
-            <div className={kit.warningBox} role="status">
+            <div
+              className={inferenceEnabled ? kit.warningBox : kit.infoBox}
+              role="status"
+              data-tone={inferenceEnabled ? 'warning' : 'info'}
+            >
               <InfoIcon size={16} />
               <span>
-                {t.models.unreachable}
+                {inferenceEnabled ? t.models.unreachable : t.models.disabledNotice}
               </span>
             </div>
           )}

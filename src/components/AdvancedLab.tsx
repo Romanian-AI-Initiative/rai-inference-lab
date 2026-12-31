@@ -37,6 +37,7 @@ interface AdvancedLabProps {
   onResetParams: () => void
   onPromptChange: (value: string) => void
   gatewayOnline: boolean
+  gatewayReachable: boolean
   inferenceEnabled: boolean
   executionAllowed: boolean
   models: GatewayModel[]
@@ -60,6 +61,7 @@ export function AdvancedLab({
   onResetParams,
   onPromptChange,
   gatewayOnline,
+  gatewayReachable,
   inferenceEnabled,
   executionAllowed,
   models,
@@ -79,41 +81,53 @@ export function AdvancedLab({
   const telemetryTiles = buildTelemetryTiles(telemetry, language)
   const adapterMemoryNote = telemetry !== null ? adapterMemoryDetail(telemetry, language) : null
 
-  const pageBadge = !gatewayOnline
+  // Amber warnings are reserved for real failures. Intentional disabling and
+  // model selection are expected operational states with neutral styling.
+  const failure = !gatewayReachable || (inferenceEnabled && !gatewayOnline)
+  const pageBadge = !gatewayReachable
     ? { tone: 'locked' as const, label: t.lab.offline }
-    : inferenceEnabled
-      ? { tone: 'local' as const, label: t.lab.enabled }
-      : { tone: 'locked' as const, label: t.lab.approval }
+    : !inferenceEnabled
+      ? { tone: 'neutral' as const, label: t.lab.approval }
+      : !gatewayOnline
+        ? { tone: 'locked' as const, label: t.lab.offline }
+        : { tone: 'local' as const, label: t.lab.enabled }
 
-  const subtitle = !gatewayOnline
+  const subtitle = !gatewayReachable
     ? t.lab.introOffline
-    : inferenceEnabled
-      ? t.lab.introReady
-      : t.lab.introLocked
+    : !inferenceEnabled
+      ? t.lab.introLocked
+      : !gatewayOnline
+        ? t.lab.introOffline
+        : t.lab.introReady
 
   const executionBadge = isStreaming
     ? { tone: 'local' as const, label: t.lab.running }
     : executionAllowed
       ? { tone: 'local' as const, label: t.lab.ready }
-      : { tone: 'locked' as const, label: t.lab.unavailable }
+      : { tone: failure ? ('locked' as const) : ('neutral' as const), label: t.lab.unavailable }
 
-  const runMeta = !gatewayOnline
+  const runMeta = !gatewayReachable
     ? t.lab.disconnected
     : !inferenceEnabled
       ? selectedModelLabel !== null
         ? t.lab.selectedLocked(selectedModelLabel)
         : t.lab.locked
-      : !executionAllowed
-        ? t.lab.select
-        : selectedModelLabel !== null
-          ? t.lab.selected(selectedModelLabel)
-          : t.lab.connected
+      : !gatewayOnline
+        ? t.lab.disconnected
+        : !executionAllowed
+          ? t.lab.select
+          : selectedModelLabel !== null
+            ? t.lab.selected(selectedModelLabel)
+            : t.lab.connected
+  const runMetaTone = executionAllowed ? 'ready' : failure ? 'warning' : 'info'
 
-  const warningText = !gatewayOnline
+  const warningText = !gatewayReachable
     ? t.lab.warnOffline
     : !inferenceEnabled
       ? t.lab.warnLocked
-      : t.lab.warnIneligible
+      : !gatewayOnline
+        ? t.lab.warnOffline
+        : t.lab.warnIneligible
 
   const infoText = isStreaming
     ? t.lab.outputStreaming
@@ -122,7 +136,7 @@ export function AdvancedLab({
   const telemetryNote =
     telemetry !== null
       ? [t.lab.metricsNote, adapterMemoryNote].filter(Boolean).join(' ')
-      : gatewayOnline
+      : gatewayReachable
         ? t.lab.noMetrics
         : t.lab.noMetricsOffline
 
@@ -293,20 +307,33 @@ export function AdvancedLab({
                   {t.lab.run}
                 </button>
               )}
-              <span className={styles.runMeta}>
+              <span
+                className={`${styles.runMeta} ${
+                  runMetaTone === 'warning'
+                    ? styles.runMetaWarning
+                    : runMetaTone === 'ready'
+                      ? styles.runMetaReady
+                      : ''
+                }`}
+                data-tone={runMetaTone}
+              >
                 <CpuIcon size={14} />
                 {runMeta}
               </span>
             </div>
 
             {executionAllowed ? (
-              <p id="execution-hint" className={styles.executionInfo}>
+              <p id="execution-hint" className={styles.executionInfo} data-tone="ready">
                 <InfoIcon size={15} />
                 <span>{infoText}</span>
               </p>
             ) : (
-              <p id="execution-hint" className={styles.executionHint}>
-                <LockIcon size={15} />
+              <p
+                id="execution-hint"
+                className={failure ? styles.executionHint : styles.executionHintInfo}
+                data-tone={failure ? 'warning' : 'info'}
+              >
+                {failure ? <LockIcon size={15} /> : <InfoIcon size={15} />}
                 <span>{warningText}</span>
               </p>
             )}
