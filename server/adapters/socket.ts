@@ -1,6 +1,7 @@
 import { createConnection } from 'node:net'
 import { GatewayError } from '../errors.ts'
 import { parseStreamFrame } from './shared.ts'
+import { MAX_PRIVATE_STREAM_BYTES } from '../privateOllamaPolicy.ts'
 
 // One request per Unix socket. The local path is never taken from environment or HTTP.
 export async function* exchange(path: string, payload: object, signal?: AbortSignal) {
@@ -13,7 +14,7 @@ export async function* exchange(path: string, payload: object, signal?: AbortSig
     const decoder = new TextDecoder('utf-8', { fatal: true })
     for await (const chunk of socket) {
       bytes += chunk.length
-      if (bytes > 65536) throw new GatewayError('malformed_stream', 'Oversized private response.')
+      if (bytes > MAX_PRIVATE_STREAM_BYTES) throw new GatewayError('malformed_stream', 'Oversized private response.')
       buffer += decoder.decode(chunk, { stream: true })
       let end: number
       while ((end = buffer.indexOf('\n')) >= 0) {

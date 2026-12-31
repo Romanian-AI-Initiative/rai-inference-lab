@@ -18,6 +18,8 @@ export const SOCKET = '/run/rai-ollama/relay.sock'
 export const PRIVATE_MODELS_FILE = '/etc/rai-ollama.models.json'
 export const MAX_PREFIX_BYTES = 512
 export const MAX_OUTPUT = 1024
+/** Total NDJSON byte ceiling for one bounded private generation stream (1024 tokens). */
+export const MAX_PRIVATE_STREAM_BYTES = 2 * 1024 * 1024
 /** Minimum configurable private gateway output ceiling (kept for conservative overrides). */
 export const PRIVATE_MIN_OUTPUT = 32
 export const REQUESTS_PER_MINUTE = 6

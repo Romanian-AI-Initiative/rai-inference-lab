@@ -3,6 +3,7 @@ import { createServer, type Socket } from 'node:net'
 import { get, type IncomingMessage, request } from 'node:http'
 import { parseStrictProviderJson } from '../server/adapters/strictJson.ts'
 import {
+  MAX_PRIVATE_STREAM_BYTES,
   MODEL,
   validPrefix,
   validatePrivateModels,
@@ -172,7 +173,7 @@ export function createRelay(models: readonly PrivateModelPolicy[], enabled: bool
         response.destroy()
         throw new Error('Unexpected stream')
       }
-      for await (const line of lines(response, 65536)) {
+      for await (const line of lines(response, MAX_PRIVATE_STREAM_BYTES)) {
         const f = parse(line)
         if ('error' in f || f.model !== policy.model || typeof f.done !== 'boolean' || typeof f.response !== 'string') {
           throw new Error('Invalid generation')

@@ -23,8 +23,8 @@ bash scripts/check-relay.sh rai-ollama-review:local
 Verified development bundle SHA-256:
 
 ```text
-2fb5490eca6d1676d8a502b72a3623b23e2dcde25dd02828b4da2a2ffaaf7fb1  SHA256SUMS
-de53da8e5ce4d80a1ae7515c515375b4dda39d6b86c8a81d98632e88cb093c05  relay.mjs
+bb8a20b7306b7dfb501cb12a20b11cc27cc2980c0f082387ff6aad4ca92a34ee  SHA256SUMS
+bbb0200e6123186d3a32b5e973dfeadff3e8f6b56142a9196e8c8ee746df577d  relay.mjs
 ae8825451c6306f5fc77adbfe4b1a7003e148a0e1fe5730a3435412e0a55be0a  rai-ollama.socket
 6b515bcffc8af79c4a730cf6b5db297dfd8b441ae6402223f2e1f2d0c6b4dfe8  rai-ollama.service
 ac74f1ee7733df975483e6a4dd6b9b8828864c9d6b84539add8020711ccbac3c  rai-ollama.conf
@@ -53,7 +53,7 @@ test -r /proc/self/net/unix
 for f in SHA256SUMS relay.mjs rai-ollama.service rai-ollama.socket rai-ollama.conf rai-ollama.models.json; do
   test -f "$f" && test ! -L "$f" || exit 1
 done
-printf '%s  SHA256SUMS\n' 2fb5490eca6d1676d8a502b72a3623b23e2dcde25dd02828b4da2a2ffaaf7fb1 | sha256sum -c -
+printf '%s  SHA256SUMS\n' bb8a20b7306b7dfb501cb12a20b11cc27cc2980c0f082387ff6aad4ca92a34ee | sha256sum -c -
 sha256sum --strict -c SHA256SUMS
 /usr/bin/node --check relay.mjs
 grep -Fx 'RAI_RELAY_ALLOW_GENERATION=false' rai-ollama.conf

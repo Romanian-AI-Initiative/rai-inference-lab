@@ -324,3 +324,40 @@ test('adapter keeps backwards compatibility with legacy single-model installed d
   reply = { enabled: false, installed: { model: MODEL, digest: 'd'.repeat(64), family: 'llama', quantisation: 'Q5_K_M' } }
   await assert.rejects(adapter.discover(), { code: 'backend_unreachable' })
 })
+
+test('relay/adapter stream a bounded 1024-delta response larger than 64 KiB (1024-token regression)', async t => {
+  const frames = Array.from({ length: 1024 }, () => ({ response: 'x'.repeat(120), done: false }))
+  let sentBytes = 0
+  const mock = await startMockServer((req, res, body) => {
+    if (req.url === '/api/tags') return sendJsonMock(res, 200, { models: [rowFor(raiPolicy), rowFor(roPolicy)] })
+    const parsed = JSON.parse(body) as { model: string }
+    res.writeHead(200, { 'content-type': 'application/x-ndjson' })
+    for (const frame of frames) {
+      const line = JSON.stringify({ model: parsed.model, ...frame }) + '\n'
+      sentBytes += Buffer.byteLength(line)
+      res.write(line)
+    }
+    res.end(JSON.stringify({ model: parsed.model, response: '', done: true, done_reason: 'length', eval_count: 1024 }) + '\n')
+  })
+  t.after(() => mock.close())
+  const path = process.platform === 'win32' ? `\\\\.\\pipe\\rai-big-${randomUUID()}` : `/tmp/rai-big-${randomUUID()}.sock`
+  const relay = createRelay(PRIVATE_MODEL_POLICIES, true, mock.port)
+  relay.listen(path)
+  await once(relay, 'listening')
+  t.after(() => relay.close())
+  const adapter = new PrivateOllamaAdapter(path)
+  let deltas = 0
+  let finishReason = ''
+  let outputTokens = -1
+  for await (const event of adapter.streamCompletion(
+    { model: RAI_150M_MODEL, prompt: 'prefix', params: { temperature: 0, topP: 1, maxTokens: 1024 } },
+    { signal: AbortSignal.timeout(10000), runId: 'big' },
+  )) {
+    if (event.type === 'delta') deltas += 1
+    if (event.type === 'done') { finishReason = event.finishReason; outputTokens = event.providerTelemetry.outputTokens ?? -1 }
+  }
+  assert.ok(sentBytes > 65536, `expected >64 KiB upstream stream, got ${sentBytes}`)
+  assert.equal(deltas, 1024)
+  assert.equal(finishReason, 'length')
+  assert.equal(outputTokens, 1024)
+})
