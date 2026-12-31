@@ -22,7 +22,6 @@ export const AUTH_PAGE_HEADERS: Record<string, string> = {
 }
 
 const ERROR_MESSAGES = {
-  session_required: 'Your session has ended or is missing. Sign in with GitHub to continue.',
   membership_required:
     'Access denied. Your GitHub account is not an active member of the authorised organisation.',
   auth_unavailable:
@@ -33,12 +32,16 @@ const ERROR_MESSAGES = {
 }
 
 const RO_ERRORS: typeof ERROR_MESSAGES = {
-  session_required: 'Sesiunea a expirat sau lipsește. Autentifică-te cu GitHub pentru a continua.',
   membership_required: 'Acces refuzat. Contul tău GitHub nu este membru activ al organizației autorizate.',
   auth_unavailable: 'Momentan nu putem verifica apartenența la organizația GitHub. Încearcă din nou în câteva momente.',
   invalid_state: 'Cererea de autentificare a expirat sau nu este validă. Încearcă din nou.',
   oauth_failed: 'Autentificarea cu GitHub nu a putut fi finalizată. Încearcă din nou.',
   access_denied: 'Acces refuzat.',
+}
+
+const SESSION_NOTICES = {
+  en: 'Your session is no longer active. Sign in again with GitHub to continue.',
+  ro: 'Sesiunea ta nu mai este activă. Autentifică-te din nou cu GitHub pentru a continua.',
 }
 
 export function loginErrorMessage(code: string | null | undefined, language: Language = 'en'): string | null {
@@ -61,12 +64,24 @@ function escapeHtml(value: string): string {
     .replaceAll("'", '&#39;')
 }
 
-export function renderLoginPage(errorCode: string | null | undefined, org: string, language: Language = 'en'): string {
+export function renderLoginPage(
+  errorCode: string | null | undefined,
+  org: string,
+  language: Language = 'en',
+  staleSession = false,
+): string {
   const ro = language === 'ro'
   const message = loginErrorMessage(errorCode, language)
-  const suffix = message && errorCode ? `&amp;error=${encodeURIComponent(errorCode)}` : ''
+  const sessionNotice = errorCode === 'session_required' && staleSession ? SESSION_NOTICES[language] : null
+  const suffix = (message !== null || sessionNotice !== null) && errorCode ? `&amp;error=${encodeURIComponent(errorCode)}` : ''
   const orgLabel = escapeHtml(org)
-  const alert = message === null ? '' : `<p class="alert" role="alert">${escapeHtml(message)}</p>`
+  const alert =
+    sessionNotice !== null
+      ? `<p class="notice" role="status">${escapeHtml(sessionNotice)}</p>`
+      : message !== null
+        ? `<p class="alert" role="alert">${escapeHtml(message)}</p>`
+        : ''
+
   return `<!doctype html>
 <html lang="${language}">
   <head>
@@ -110,6 +125,14 @@ export function renderLoginPage(errorCode: string | null | undefined, org: strin
         border-radius: 10px;
         background: rgba(251, 191, 36, 0.08);
         color: #fde68a;
+      }
+      .notice {
+        padding: 11px 14px;
+        border: 1px solid rgba(148, 163, 184, 0.28);
+        border-radius: 10px;
+        background: rgba(148, 163, 184, 0.07);
+        color: #cbd5e1;
+        font-size: 13px;
       }
       .signin {
         display: inline-flex;

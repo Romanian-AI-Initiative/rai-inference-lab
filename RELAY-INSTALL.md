@@ -139,12 +139,12 @@ Compare the original Ollama PID/listener, check dedicated-unit logs locally for 
 
 ## Docker and Coolify — subsequent approval only
 
-Keep `/compose.yaml` unchanged. Use `compose.yaml` followed by `compose.ollama-review.yaml` in a reviewed deployment; no CPU worker overlay. Preserve existing app group, port, HTTPS, GitHub OAuth and org. Leave `RAI_PRIVATE_ENABLE_INFERENCE=false` and `RAI_DEPLOY_ALLOW_INFERENCE=false`. Set `RAI_RELAY_CLIENT_GID` to the dedicated numeric GID only under identity mapping. For remapped/rootless Docker, stop and review the actual `gid_map` rather than assuming host and container numbers match. Never use GID 0 or shared groups. The app is UID:GID 10001:10001, with `group_add` for that group only. Mount **only** `/run/rai-ollama` to the same path read-only with `create_host_path:false`; mounting the directory permits socket recreation. Ensure the socket unit creates this directory before container start, including after reboot. Do not edit shared Docker/systemd startup ordering. If Coolify cannot retain these requirements, stop.
+The discovery-only socket integration is now part of production `/compose.yaml`; see [COOLIFY-PRIVATE-SOCKET.md](COOLIFY-PRIVATE-SOCKET.md). Coolify does not need to combine an overlay for discovery; no CPU worker overlay. It preserves the existing app group, port, HTTPS, GitHub OAuth and org, pins private discovery only with generation disabled, requires `RAI_RELAY_CLIENT_GID` set to the verified numeric GID (`986` on the current VPS; confirm identity mapping), and adds `group_add` for that group only. For remapped/rootless Docker, stop and review the actual `gid_map` rather than assuming host and container numbers match. Never use GID 0 or shared groups. The app is UID:GID 10001:10001. Mount **only** `/run/rai-ollama` to the same path read-only with `create_host_path:false`; mounting the directory permits socket recreation. Ensure the socket unit creates this directory before container start, including after reboot. Do not edit shared Docker/systemd startup ordering. If Coolify cannot retain these requirements, stop.
 
 Render on a trusted local machine with placeholder GID for review only:
 
 ```bash
-RAI_AUTH_MODE=github RAI_PUBLIC_ORIGIN=https://rai.example.com RAI_RELAY_CLIENT_GID=30129 docker compose -f compose.yaml -f compose.ollama-review.yaml config -q
+RAI_AUTH_MODE=github RAI_PUBLIC_ORIGIN=https://rai.example.com RAI_RELAY_CLIENT_GID=986 docker compose -f compose.yaml config -q
 ```
 
 After a separately approved deployment, run on the host with the exact RAI container ID, not a wildcard. These commands do not dump application secrets:
@@ -161,7 +161,7 @@ Verify only the approved model is discovered, member Settings shows connected bu
 ## Rollback — only the dedicated resources created above
 
 1. Stop admission immediately with `systemctl disable --now rai-ollama.socket` and `systemctl stop rai-ollama.service`. Do not stop `ollama.service`. If installation was partial, skip absent units. Verify `systemctl is-active rai-ollama.socket rai-ollama.service` reports inactive (nonzero expected).
-2. If the app was separately changed, revert that RAI resource only to its saved base Compose and image under approval, remove group and bind, keep both inference gates false. Confirm no running or saved container configuration references this group/directory. Check healthy authenticated gateway and disabled generation. Otherwise no app action.
+2. If the app was separately changed, revert that RAI resource only to its saved pre-integration release/image under approval, removing the private socket mount and `group_add` from RAI and keeping both inference gates false. Confirm no running or saved container configuration references this group/directory. Check healthy authenticated gateway and disabled generation. Otherwise no app action.
 3. Only after confirming first-install ownership, no consumers and approval for removal, compare the files with staging. If modified, stop and inspect. Do not delete unrelated files or recursively remove directories.
 
 ```bash

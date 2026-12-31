@@ -737,6 +737,60 @@ test('Gateway snapshot fetch treats redirects as offline failures', async () => 
   }
 })
 
+test('Gateway snapshot keeps gateway reachability distinct from provider and model availability', async () => {
+  const originalFetch = globalThis.fetch
+  const originalLocation = Object.getOwnPropertyDescriptor(globalThis, 'location')
+  const payloads: Record<string, unknown> = {
+    '/api/health': {
+      ok: true,
+      inferenceEnabled: false,
+      requireResidentModel: false,
+      providers: [],
+      limits: { maxOutputTokens: 256, defaultMaxTokens: 128 },
+      checkedAt: '2026-12-30T00:00:00.000Z',
+    },
+    '/api/models': { models: [], providers: [], catalogue: [] },
+  }
+  globalThis.fetch = (async (input: Parameters<typeof fetch>[0]) => {
+    const path = new URL(String(input)).pathname
+    return new Response(JSON.stringify(payloads[path] ?? {}), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    })
+  }) as typeof fetch
+  Object.defineProperty(globalThis, 'location', {
+    value: { origin: 'http://127.0.0.1:4173' },
+    configurable: true,
+    writable: true,
+  })
+  try {
+    const { fetchGatewaySnapshot } = await import('../src/lib/gateway.ts')
+    const snapshot = await fetchGatewaySnapshot(new AbortController().signal)
+    assert.equal(snapshot.gatewayReachable, true)
+    assert.equal(snapshot.inferenceEnabled, false)
+    assert.equal(snapshot.providersReachable, 0)
+    assert.deepEqual(snapshot.providers, [])
+    assert.deepEqual(snapshot.models, [])
+    assert.equal(snapshot.status, 'offline')
+
+    payloads['/api/health'] = {
+      ...(payloads['/api/health'] as Record<string, unknown>),
+      inferenceEnabled: true,
+      providers: [{ id: 'ollama', reachable: false, latencyMs: null, error: 'connect ECONNREFUSED' }],
+    }
+    const providerDown = await fetchGatewaySnapshot(new AbortController().signal)
+    assert.equal(providerDown.gatewayReachable, true)
+    assert.equal(providerDown.inferenceEnabled, true)
+    assert.equal(providerDown.providersReachable, 0)
+    assert.equal(providerDown.providers[0]?.reachable, false)
+    assert.equal(providerDown.status, 'offline')
+  } finally {
+    globalThis.fetch = originalFetch
+    if (originalLocation === undefined) delete (globalThis as { location?: unknown }).location
+    else Object.defineProperty(globalThis, 'location', originalLocation)
+  }
+})
+
 test('Browser requests refuse non-loopback effective document origins before any fetch', async () => {
   const originalFetch = globalThis.fetch
   const originalLocation = Object.getOwnPropertyDescriptor(globalThis, 'location')

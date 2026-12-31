@@ -56,6 +56,11 @@ case "${RAI_GATEWAY_ENABLE_INFERENCE:-false}" in
   *) fail "Invalid inference flag." ;;
 esac
 
+# --- Private relay socket group validation ---
+if [[ "${RAI_GATEWAY_PRIVATE_OLLAMA:-false}" == "true" ]]; then
+  [[ "${RAI_RELAY_CLIENT_GID:-}" =~ ^[1-9][0-9]*$ ]] || fail "RAI_RELAY_CLIENT_GID must be a positive numeric host GID for private relay discovery."
+fi
+
 # --- Fixed internal wiring and secure defaults ---
 export NODE_ENV=production
 export RAI_GATEWAY_PORT=8787

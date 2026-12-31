@@ -255,6 +255,14 @@
 }
 
 .runMeta svg {
+  color: var(--text-muted);
+}
+
+.runMetaReady svg {
+  color: var(--cyan);
+}
+
+.runMetaWarning svg {
   color: var(--amber);
 }
 
@@ -275,6 +283,25 @@
   flex-shrink: 0;
   margin-top: 2px;
   color: var(--amber);
+}
+
+.executionHintInfo {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(129, 140, 248, 0.28);
+  background: rgba(99, 102, 241, 0.08);
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.executionHintInfo svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--indigo);
 }
 
 .telemetryGrid {

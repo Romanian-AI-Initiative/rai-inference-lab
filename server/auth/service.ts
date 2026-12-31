@@ -212,13 +212,18 @@ export class AuthService {
     const url = requestUrl(req)
     const errorParam = url.searchParams.get('error')
     const session = this.sessionFromRequest(req)
-    if (session !== null && errorParam === null) {
+    if (session !== null && (errorParam === null || errorParam === 'session_required')) {
       this.redirect(res, '/', cors)
       return
     }
+    // A session_required redirect with no session cookie is a normal
+    // unauthenticated visit. Only a presented but invalid session cookie is
+    // reported as no longer active (neutral notice, not an error banner).
+    const staleSession =
+      session === null && (parseCookieHeader(req.headers.cookie)[SESSION_COOKIE] ?? '') !== ''
     const { language, cookie } = loginLanguage(url.searchParams, req.headers.cookie)
     if (cookie) this.appendSetCookie(res, [cookie])
-    this.sendHtml(res, 200, renderLoginPage(errorParam, this.config.githubOrg, language), cors)
+    this.sendHtml(res, 200, renderLoginPage(errorParam, this.config.githubOrg, language, staleSession), cors)
   }
 
   private handleStart(req: IncomingMessage, res: ServerResponse, cors: Record<string, string>): void {

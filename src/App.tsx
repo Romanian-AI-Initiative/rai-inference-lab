@@ -37,6 +37,7 @@ function App() {
   const labRun = useLabRun()
   const completionRun = useCompletionRun()
   const gatewayOnline = gateway.status === 'online'
+  const gatewayReachable = gateway.gatewayReachable
   const runHistory = useRunHistory(mode === 'results' || mode === 'reports', gateway.gatewayReachable)
 
   const [chatDraft, setChatDraft] = useState('')
@@ -175,6 +176,7 @@ function App() {
           draft={chatDraft}
           onDraftChange={setChatDraft}
           gatewayOnline={gatewayOnline}
+          gatewayReachable={gatewayReachable}
           inferenceEnabled={gateway.inferenceEnabled}
           executionAllowed={executionAllowed}
           models={gateway.models}
@@ -206,6 +208,7 @@ function App() {
           onPromptChange={setCompletionDraft}
           onClearPrompt={() => setCompletionDraft('')}
           gatewayOnline={gatewayOnline}
+          gatewayReachable={gatewayReachable}
           inferenceEnabled={gateway.inferenceEnabled}
           executionAllowed={completionExecutionAllowed}
           models={gateway.models}
@@ -232,6 +235,7 @@ function App() {
           onResetParams={handleResetParams}
           onPromptChange={setLabPrompt}
           gatewayOnline={gatewayOnline}
+          gatewayReachable={gatewayReachable}
           inferenceEnabled={gateway.inferenceEnabled}
           executionAllowed={executionAllowed}
           models={gateway.models}
@@ -249,7 +253,7 @@ function App() {
       workspace = (
         <ModelLibrary
           gatewayOnline={gatewayOnline}
-          gatewayReachable={gateway.gatewayReachable}
+          gatewayReachable={gatewayReachable}
           gatewayLoading={gateway.loading}
           inferenceEnabled={gateway.inferenceEnabled}
           requireResidentModel={gateway.requireResidentModel}
@@ -304,7 +308,13 @@ function App() {
       <Sidebar activeMode={mode} />
 
       <div className={styles.main}>
-        <TopHeader mode={mode} gatewayOnline={gateway.gatewayReachable} modelCount={gateway.models.length} />
+        <TopHeader
+          mode={mode}
+          gatewayReachable={gatewayReachable}
+          inferenceEnabled={gateway.inferenceEnabled}
+          providersReachable={gateway.providersReachable}
+          modelCount={gateway.models.length}
+        />
         <main id="workspace-main" ref={mainRef} className={styles.content} tabIndex={-1}>
           {workspace}
         </main>
