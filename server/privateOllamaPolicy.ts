@@ -17,11 +17,11 @@ export const DEFAULT_PRIVATE_MODEL_REF = RAI_150M_MODEL_REF
 export const SOCKET = '/run/rai-ollama/relay.sock'
 export const PRIVATE_MODELS_FILE = '/etc/rai-ollama.models.json'
 export const MAX_PREFIX_BYTES = 512
-export const MAX_OUTPUT = 128
-/** Initial per-request output ceiling for the private relay models (approved activation). */
-export const INITIAL_PRIVATE_MAX_OUTPUT = 32
+export const MAX_OUTPUT = 1024
+/** Minimum configurable private gateway output ceiling (kept for conservative overrides). */
+export const PRIVATE_MIN_OUTPUT = 32
 export const REQUESTS_PER_MINUTE = 6
-export const CONTEXT = 1024
+export const CONTEXT = 4096
 export const MAX_PRIVATE_MODELS = 8
 
 export interface PrivateModelCapabilities {
@@ -82,7 +82,7 @@ export const PRIVATE_MODEL_POLICIES: readonly PrivateModelPolicy[] = [
     capabilities: { chat: false, textCompletion: true },
     contextWindow: 4096,
     maxContext: CONTEXT,
-    maxOutput: INITIAL_PRIVATE_MAX_OUTPUT,
+    maxOutput: MAX_OUTPUT,
     numThread: 2,
     executable: true,
     default: true,
@@ -96,7 +96,7 @@ export const PRIVATE_MODEL_POLICIES: readonly PrivateModelPolicy[] = [
     capabilities: { chat: false, textCompletion: true },
     contextWindow: 4096,
     maxContext: CONTEXT,
-    maxOutput: INITIAL_PRIVATE_MAX_OUTPUT,
+    maxOutput: MAX_OUTPUT,
     numThread: 2,
     executable: true,
     default: false,

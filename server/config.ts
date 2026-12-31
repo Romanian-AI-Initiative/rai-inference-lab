@@ -1,4 +1,4 @@
-import { INITIAL_PRIVATE_MAX_OUTPUT, MAX_OUTPUT, MAX_PRIVATE_MODELS } from './privateOllamaPolicy.ts'
+import { MAX_OUTPUT, MAX_PRIVATE_MODELS, PRIVATE_MIN_OUTPUT } from './privateOllamaPolicy.ts'
 import { validateLocalHttpUrl, validateLocalOrigin, validatePublicOrigin } from '../src/lib/networkBoundary.ts'
 
 export const GATEWAY_HOST = '127.0.0.1'
@@ -328,7 +328,7 @@ export function loadConfigFromEnv(env: Record<string, string | undefined> = proc
   const maxOutputTokens = parseBoundedInteger(
     env.RAI_GATEWAY_MAX_OUTPUT_TOKENS,
     DEFAULT_MAX_OUTPUT_TOKENS,
-    privateOllama ? INITIAL_PRIVATE_MAX_OUTPUT : 128,
+    privateOllama ? PRIVATE_MIN_OUTPUT : 128,
     DEFAULT_MAX_OUTPUT_TOKENS,
     'RAI_GATEWAY_MAX_OUTPUT_TOKENS',
   )

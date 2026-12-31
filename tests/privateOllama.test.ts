@@ -58,7 +58,7 @@ test('private configuration allows an explicit Ollama allowlist and requires sep
     { RAI_GATEWAY_ALLOWED_MODELS: `${MODEL_REF},lmstudio:other` }, { RAI_GATEWAY_ALLOWED_MODELS: '' },
     { RAI_GATEWAY_ALLOWED_MODELS: Array.from({ length: 9 }, (_, i) => `ollama:m-${i}:latest`).join(',') },
     { RAI_GATEWAY_MAX_CONCURRENT_RUNS: '2' }, { RAI_GATEWAY_RECORD_RUNS: 'yes' }, { RAI_GATEWAY_RECORD_PROMPTS: '1' },
-    { RAI_GATEWAY_CPU: 'true' }, { RAI_GATEWAY_MAX_OUTPUT_TOKENS: '129' }, { RAI_GATEWAY_TOTAL_TIMEOUT_MS: '130000' }]) {
+    { RAI_GATEWAY_CPU: 'true' }, { RAI_GATEWAY_MAX_OUTPUT_TOKENS: '1025' }, { RAI_GATEWAY_TOTAL_TIMEOUT_MS: '130000' }]) {
     assert.throws(() => loadConfigFromEnv({ ...env, ...override }))
   }
   assert.equal(parsePrivateModelsJson(JSON.stringify(PRIVATE_MODEL_POLICIES)).length, 2)
@@ -67,7 +67,7 @@ test('private configuration allows an explicit Ollama allowlist and requires sep
     JSON.stringify([{ ...raiPolicy, extra: true }]),
     JSON.stringify([raiPolicy, { ...roPolicy, model: raiPolicy.model }]),
     JSON.stringify([{ ...raiPolicy, default: true }, { ...roPolicy, default: true }]),
-    JSON.stringify([{ ...raiPolicy, numThread: 0 }]), JSON.stringify([{ ...raiPolicy, maxOutput: 129 }]),
+    JSON.stringify([{ ...raiPolicy, numThread: 0 }]), JSON.stringify([{ ...raiPolicy, maxOutput: 1025 }]),
     JSON.stringify(Array.from({ length: 9 }, (_, i) => ({ ...roPolicy, model: `m-${i}:latest`, default: false })))]) {
     assert.throws(() => parsePrivateModelsJson(bad))
   }
@@ -147,7 +147,7 @@ test('relay discovers approved models dynamically with availability, identity an
   assert.deepEqual(models[0], {
     model: RAI_150M_MODEL, label: 'RAI 150M Base — Experimental', available: true, digest: RAI_150M_DIGEST,
     family: 'qwen3', quantisation: 'F16', capabilities: { chat: false, textCompletion: true },
-    contextWindow: 4096, maxContext: 1024, maxOutput: 32, numThread: 2, executable: true, default: true,
+    contextWindow: 4096, maxContext: 4096, maxOutput: 1024, numThread: 2, executable: true, default: true,
   })
   assert.equal(models[1].model, MODEL)
   assert.equal(models[1].numThread, 2)
@@ -209,7 +209,7 @@ test('newly installed approved model becomes discoverable without code change bu
   assert.equal(frames[0].response, 'x')
   assert.deepEqual(JSON.parse(second.state.bodies[0]), {
     model: authorised.model, prompt: 'prefix', raw: true, stream: true,
-    options: { num_ctx: 1024, num_predict: 4, temperature: 0.7, top_p: 0.9, num_thread: 4 },
+    options: { num_ctx: 4096, num_predict: 4, temperature: 0.7, top_p: 0.9, num_thread: 4 },
   })
 })
 
@@ -221,16 +221,16 @@ test('relay enforces num_thread=2 for both models and model-specific context/out
   await consume(raiBody)
   assert.deepEqual(JSON.parse(state.bodies[0]), {
     model: RAI_150M_MODEL, prompt: 'prefix', raw: true, stream: true,
-    options: { num_ctx: 1024, num_predict: 8, temperature: 0.7, top_p: 0.9, num_thread: 2 },
+    options: { num_ctx: 4096, num_predict: 8, temperature: 0.7, top_p: 0.9, num_thread: 2 },
   })
   await consume(roBody)
   assert.deepEqual(JSON.parse(state.bodies[1]), {
     model: MODEL, prompt: 'prefix', raw: true, stream: true,
-    options: { num_ctx: 1024, num_predict: 8, temperature: 0.7, top_p: 0.9, num_thread: 2 },
+    options: { num_ctx: 4096, num_predict: 8, temperature: 0.7, top_p: 0.9, num_thread: 2 },
   })
   await consume({ ...raiBody, params: { temperature: 0, topP: 1, maxTokens: 4, seed: 7 } })
   assert.deepEqual(JSON.parse(state.bodies[2]).options, {
-    num_ctx: 1024, num_predict: 4, temperature: 0, top_p: 1, num_thread: 2, seed: 7,
+    num_ctx: 4096, num_predict: 4, temperature: 0, top_p: 1, num_thread: 2, seed: 7,
   })
 })
 
@@ -238,7 +238,7 @@ test('private relay rejects arbitrary commands, unknown models, non-executable m
   const { path, state } = await fixture(t)
   const bads = [
     { path: '/api/pull' }, { ...raiBody, model: 'other' }, { ...raiBody, url: 'http://example.invalid' },
-    { ...raiBody, params: { ...raiBody.params, num_ctx: 65536 } }, { ...raiBody, params: { ...raiBody.params, maxTokens: 129 } },
+    { ...raiBody, params: { ...raiBody.params, num_ctx: 65536 } }, { ...raiBody, params: { ...raiBody.params, maxTokens: 1025 } },
     { ...raiBody, params: { ...raiBody.params, maxTokens: -1 } }, { ...raiBody, params: { ...raiBody.params, maxTokens: 4.5 } },
     { ...raiBody, params: { ...raiBody.params, temperature: 2.1 } }, { ...raiBody, params: { ...raiBody.params, topP: 1.1 } },
     { ...raiBody, params: { ...raiBody.params, seed: -1 } }, { ...raiBody, params: { ...raiBody.params, extra: true } },

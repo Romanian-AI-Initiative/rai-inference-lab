@@ -1639,6 +1639,37 @@ async function main() {
       assert.equal(state.lastRequest.body.parameters.max_new_tokens, 32)
     })
 
+    await runTest('completion: 1,024-token server ceiling and smaller presets are selectable', async () => {
+      resetScenario()
+      state.limits = { maxOutputTokens: 1024, defaultMaxTokens: 128, maxPrefixBytes: 512 }
+      await page.navigate('/#/completion')
+      await page.waitFor("document.querySelector('#completion-title') !== null", 6000, 'completion shell')
+      await page.clickSelector('details summary')
+      await page.waitFor("document.querySelector('#completion-max-new-tokens') !== null", 2000, 'advanced completion parameters')
+      const initial = await page.evaluate(`(() => ({
+        maxNew: document.querySelector('#completion-max-new-tokens').value,
+        maxAttr: document.querySelector('#completion-max-new-tokens').getAttribute('max'),
+        enabledPresets: Array.from(document.querySelectorAll('button')).filter((button) =>
+          ['128', '256', '512', '1024'].includes((button.textContent || '').trim()) && !button.disabled).length,
+      }))()`)
+      assert.equal(initial.maxNew, '128')
+      assert.equal(initial.maxAttr, '1024')
+      assert.equal(initial.enabledPresets, 4)
+      await page.evaluate(`(() => {
+        const button = Array.from(document.querySelectorAll('button')).find((entry) => (entry.textContent || '').trim() === '1024');
+        if (!button || button.disabled) throw new Error('1024 preset unavailable');
+        button.click();
+      })()`)
+      assert.equal(await page.evaluate("document.querySelector('#completion-max-new-tokens').value"), '1024')
+      const prompt = 'România este o țară situată în'
+      await page.typeInto('#completion-prompt', prompt)
+      await page.clickButtonContaining('Generate continuation')
+      await page.waitFor("document.body.innerText.includes('poate ajuta')", 5000, 'completion streamed')
+      await page.waitFor("document.body.innerText.includes('Generation complete.')", 5000, 'completion done')
+      assert.equal(state.lastRequest.kind, 'completion')
+      assert.equal(state.lastRequest.body.parameters.max_new_tokens, 1024)
+    })
+
     await runTest('completion: base-model continuation streams with truthful metadata, catalogue and stop', async () => {
       resetScenario()
       await page.navigate('/#/completion')

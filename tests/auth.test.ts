@@ -992,7 +992,7 @@ test('private Ollama: authenticated raw SSE, member quota across sessions, admin
     assert.match(response.body, /event: delta[\s\S]* continuare[\s\S]*event: done/)
   }
   assert.deepEqual(JSON.parse(bodies[0]), { model: MODEL, prompt: '  Prefix țară \n', raw: true, stream: true,
-    options: { num_ctx: 1024, num_predict: 8, temperature: 0.7, top_p: 0.9, num_thread: 2 } })
+    options: { num_ctx: 4096, num_predict: 8, temperature: 0.7, top_p: 0.9, num_thread: 2 } })
   const second = await loginSuccess(fixture)
   const denied = await post(second.sessionCookie, second.csrfToken)
   assert.equal(denied.status, 429)
@@ -1057,11 +1057,11 @@ test('private Ollama: default RAI 150M discovery, authorised model switching and
   assert.equal(first.status, 200)
   assert.match(first.body, /event: delta[\s\S]* continuare[\s\S]*event: done/)
   assert.deepEqual(JSON.parse(bodies[0]), { model: RAI_150M_MODEL, prompt: '  Prefix țară \n', raw: true, stream: true,
-    options: { num_ctx: 1024, num_predict: 8, temperature: 0.7, top_p: 0.9, num_thread: 2 } })
+    options: { num_ctx: 4096, num_predict: 8, temperature: 0.7, top_p: 0.9, num_thread: 2 } })
   const second = await post(MODEL_REF, 'Alt prefix ')
   assert.equal(second.status, 200)
   assert.deepEqual(JSON.parse(bodies[1]), { model: MODEL, prompt: 'Alt prefix ', raw: true, stream: true,
-    options: { num_ctx: 1024, num_predict: 8, temperature: 0.7, top_p: 0.9, num_thread: 2 } })
+    options: { num_ctx: 4096, num_predict: 8, temperature: 0.7, top_p: 0.9, num_thread: 2 } })
   fixture.state.userId = 9876
   fixture.state.membershipMode = 'active_admin'
   const admin = await loginSuccess(fixture)

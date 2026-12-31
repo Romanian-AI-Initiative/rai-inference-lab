@@ -232,3 +232,20 @@ test('browser completion honors the approved 32-token server ceiling instead of 
   assert.equal(presets.ceiling, 32)
   assert.ok(presets.options.every((option) => !option.enabled))
 })
+
+test('completion honors the 1,024-token server ceiling and smaller selectable presets', () => {
+  const limits = parseGatewayLimits({ maxOutputTokens: 1024, defaultMaxTokens: 128, maxPrefixBytes: 512 })
+  assert.deepEqual(limits, { maxOutputTokens: 1024, defaultMaxTokens: 128, maxPrefixBytes: 512 })
+  assert.equal(completionMaxNewTokensLimit(limits), 1024)
+  const presets = resolveTokenPresets(limits, null)
+  assert.equal(presets.ceiling, 1024)
+  assert.deepEqual(presets.options.map((option) => [option.value, option.enabled]), [
+    [128, true], [256, true], [512, true], [1024, true],
+  ])
+  const chosen = { ...DEFAULT_COMPLETION_PARAMS, maxNewTokens: 1024 }
+  const request = buildCompletionRequest('ollama:rai-150m-base:latest', 'România este o țară situată în', chosen)
+  const parsed = validateCompletionRequest(request, { maxOutputTokens: 1024, defaultMaxTokens: 128 })
+  assert.equal(parsed.params.maxTokens, 1024)
+  const smaller = buildCompletionRequest('ollama:rai-150m-base:latest', 'România este o țară situată în', { ...DEFAULT_COMPLETION_PARAMS, maxNewTokens: 256 })
+  assert.equal(validateCompletionRequest(smaller, { maxOutputTokens: 1024, defaultMaxTokens: 128 }).params.maxTokens, 256)
+})
