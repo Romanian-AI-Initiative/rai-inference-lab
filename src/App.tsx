@@ -10,13 +10,14 @@ import { ResultsWorkspace } from './components/ResultsWorkspace'
 import { SettingsWorkspace } from './components/SettingsWorkspace'
 import { Sidebar } from './components/Sidebar'
 import { TopHeader } from './components/TopHeader'
-import { findCompletionEligibleModel, findEligibleModel, isCompletionEligibleModel, resolveLabMaxTokensValue, resolveLabTokenLimits } from './lib/gateway'
+import { findEligibleModel, resolveLabMaxTokensValue, resolveLabTokenLimits } from './lib/gateway'
 import { DEFAULT_LAB_PARAMS, type LabParams } from './lib/lab'
 import {
   DEFAULT_COMPLETION_PARAMS,
   completionMaxNewTokensLimit,
   completionParamsAreDefault,
   parseCompletionSeed,
+  resolveCompletionSelection,
   type CompletionParams,
 } from './lib/completion'
 import { resolveTokenPresets } from './lib/tokenPresets'
@@ -56,15 +57,13 @@ function App() {
     : (gateway.models[0]?.id ?? '')
   const selectedModelInfo = findEligibleModel(gateway.models, effectiveSelectedModel)
 
-  const effectiveCompletionModel = gateway.models.some(
-    (model) => model.id === selectedCompletionModel && isCompletionEligibleModel(model),
-  )
-    ? selectedCompletionModel
-    : (gateway.models.find(isCompletionEligibleModel)?.id ?? '')
-  const selectedCompletionInfo = findCompletionEligibleModel(
+  const completionSelection = resolveCompletionSelection(
     gateway.models,
-    effectiveCompletionModel,
+    selectedCompletionModel,
+    gateway.defaultCompletionModel,
   )
+  const effectiveCompletionModel = completionSelection.requestedModel
+  const selectedCompletionInfo = completionSelection.selectedModel
 
  // Approval gate: authorisation is server-derived only. inferenceEnabled comes
  // exclusively from the gateway's /api/health response — never from URL

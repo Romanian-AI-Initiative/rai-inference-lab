@@ -2,7 +2,7 @@ import { createRelay } from '../deploy/ollama-relay.ts'
 import { once } from 'node:events'
 import { randomUUID } from 'node:crypto'
 import { PrivateOllamaAdapter } from '../server/adapters/privateOllama.ts'
-import { MODEL, MODEL_DIGEST, MODEL_REF } from '../server/privateOllamaPolicy.ts'
+import { MODEL, MODEL_DIGEST, MODEL_REF, PRIVATE_MODEL_POLICIES, RAI_150M_DIGEST, RAI_150M_MODEL, RAI_150M_MODEL_REF } from '../server/privateOllamaPolicy.ts'
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import { loadConfigFromEnv, type AuthConfig, type GatewayConfig } from '../server/config.ts'
@@ -957,7 +957,7 @@ test('private Ollama: authenticated raw SSE, member quota across sessions, admin
   })
   t.after(() => mock.close())
   const path = process.platform === 'win32' ? `\\\\.\\pipe\\rai-${randomUUID()}` : `/tmp/rai-${randomUUID()}.sock`
-  const relay = createRelay(digest, true, mock.port)
+  const relay = createRelay(PRIVATE_MODEL_POLICIES, true, mock.port)
   relay.listen(path)
   await once(relay, 'listening')
   t.after(() => { relay.close() })
@@ -1004,5 +1004,72 @@ test('private Ollama: authenticated raw SSE, member quota across sessions, admin
   assert.equal((await post(admin.sessionCookie, admin.csrfToken)).status, 200)
   assert.equal(bodies.length, 7)
   assert.ok(calls.every(c => c === 'GET /api/tags' || c === 'POST /api/generate'))
+  assert.doesNotMatch(fixture.logs.join('\n'), /Prefix|continuare|gho_test_access_token/)
+})
+
+
+test('private Ollama: default RAI 150M discovery, authorised model switching and per-model limits', async (t) => {
+  const calls: string[] = []
+  const bodies: string[] = []
+  interface TaggedBody { model: string; prompt: string; options: Record<string, unknown> }
+  const mock = await startMockServer((req, res, body) => {
+    calls.push(`${req.method} ${req.url}`)
+    if (req.url === '/api/tags') {
+      return sendJsonMock(res, 200, { models: [
+        { name: RAI_150M_MODEL, model: RAI_150M_MODEL, digest: RAI_150M_DIGEST, details: { family: 'qwen3', quantization_level: 'F16' } },
+        { name: MODEL, model: MODEL, digest: MODEL_DIGEST, details: { family: 'llama', quantization_level: 'Q5_K_M' } },
+        { name: 'unapproved:latest', model: 'unapproved:latest', digest: 'f'.repeat(64), details: { family: 'llama', quantization_level: 'Q4_0' } },
+      ] })
+    }
+    const parsed = JSON.parse(body) as TaggedBody
+    bodies.push(body)
+    res.writeHead(200, { 'content-type': 'application/x-ndjson' })
+    res.write(JSON.stringify({ model: parsed.model, response: ' continuare', done: false }) + '\n')
+    res.end(JSON.stringify({ model: parsed.model, response: '', done: true, done_reason: 'stop', eval_count: 2 }) + '\n')
+  })
+  t.after(() => mock.close())
+  const path = process.platform === 'win32' ? `\\\\.\\pipe\\rai-${randomUUID()}` : `/tmp/rai-${randomUUID()}.sock`
+  const relay = createRelay(PRIVATE_MODEL_POLICIES, true, mock.port)
+  relay.listen(path)
+  await once(relay, 'listening')
+  t.after(() => { relay.close() })
+  const fixture = await startAuthFixture(t, { adapter: new PrivateOllamaAdapter(path), config: {
+    privateOllama: true, allowedModels: [RAI_150M_MODEL_REF, MODEL_REF], maxOutputTokens: 128, defaultMaxTokens: 128,
+  } })
+  const { sessionCookie, csrfToken } = await loginSuccess(fixture)
+  const health = await rawRequest(fixture.gateway.baseUrl, { path: '/api/health', headers: { Cookie: sessionCookie } })
+  assert.equal(health.status, 200)
+  assert.equal((JSON.parse(health.body) as { defaultCompletionModel: string }).defaultCompletionModel, RAI_150M_MODEL_REF)
+  const list = await rawRequest(fixture.gateway.baseUrl, { path: '/api/models', headers: { Cookie: sessionCookie } })
+  const listed = JSON.parse(list.body) as { models: Array<{ id: string; label: string; revision: string }>; catalogue: unknown[] }
+  assert.deepEqual(listed.models.map(model => model.id), [RAI_150M_MODEL_REF, MODEL_REF])
+  assert.equal(listed.models[0].label, 'RAI 150M Base — Experimental')
+  assert.equal(listed.models[0].revision, RAI_150M_DIGEST)
+  assert.deepEqual(listed.catalogue, [])
+  assert.equal(JSON.parse(list.body).models.some((model: { id: string }) => model.id.includes('unapproved')), false)
+  const post = (model: string, prompt = '  Prefix țară \n', tokens = 8) =>
+    rawRequest(fixture.gateway.baseUrl, { path: '/api/completion', method: 'POST', headers: {
+      Cookie: sessionCookie, Origin: PUBLIC_ORIGIN, 'X-RAI-CSRF': csrfToken, 'Content-Type': 'application/json',
+    }, body: JSON.stringify({ model, prompt, parameters: { max_new_tokens: tokens } }) })
+  assert.equal((await post('ollama:unapproved:latest')).status, 404)
+  assert.equal((await post(RAI_150M_MODEL_REF, 'ș'.repeat(257))).status, 413)
+  const first = await post(RAI_150M_MODEL_REF)
+  assert.equal(first.status, 200)
+  assert.match(first.body, /event: delta[\s\S]* continuare[\s\S]*event: done/)
+  assert.deepEqual(JSON.parse(bodies[0]), { model: RAI_150M_MODEL, prompt: '  Prefix țară \n', raw: true, stream: true,
+    options: { num_ctx: 1024, num_predict: 8, temperature: 0.7, top_p: 0.9, num_thread: 2 } })
+  const second = await post(MODEL_REF, 'Alt prefix ')
+  assert.equal(second.status, 200)
+  assert.deepEqual(JSON.parse(bodies[1]), { model: MODEL, prompt: 'Alt prefix ', raw: true, stream: true,
+    options: { num_ctx: 1024, num_predict: 8, temperature: 0.7, top_p: 0.9 } })
+  fixture.state.userId = 9876
+  fixture.state.membershipMode = 'active_admin'
+  const admin = await loginSuccess(fixture)
+  const settings = await rawRequest(fixture.gateway.baseUrl, { path: '/api/settings', headers: { Cookie: admin.sessionCookie } })
+  const adminPolicy = (JSON.parse(settings.body) as { adminPolicy: { model: string; revision: string } }).adminPolicy
+  assert.equal(adminPolicy.model, RAI_150M_MODEL_REF)
+  assert.equal(adminPolicy.revision, RAI_150M_DIGEST)
+  assert.equal(bodies.length, 2)
+  assert.ok(calls.every(call => call === 'GET /api/tags' || call === 'POST /api/generate'))
   assert.doesNotMatch(fixture.logs.join('\n'), /Prefix|continuare|gho_test_access_token/)
 })

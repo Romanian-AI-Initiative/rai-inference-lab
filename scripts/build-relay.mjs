@@ -2,6 +2,7 @@ import { build } from 'vite'
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
+import { PRIVATE_MODEL_POLICIES } from '../server/privateOllamaPolicy.ts'
 
 // Keep host-only output separate from the public Vite bundle and Docker context.
 const root = fileURLToPath(new URL('../', import.meta.url))
@@ -20,11 +21,13 @@ if (outputs.length !== 1 || entry.type !== 'chunk' || entry.dynamicImports.lengt
     entry.imports.some(id => !['node:fs', 'node:net', 'node:http'].includes(id))) {
   throw new Error('Expected one standalone relay containing only approved Node built-ins')
 }
+const modelsJson = JSON.stringify(PRIVATE_MODEL_POLICIES, null, 2) + '\n'
 const files = {
   'relay.mjs': entry.code,
   'rai-ollama.socket': await readFile(new URL('../deploy/rai-ollama.socket', import.meta.url), 'utf8'),
   'rai-ollama.service': await readFile(new URL('../deploy/rai-ollama.service', import.meta.url), 'utf8'),
-  'rai-ollama.conf': 'RAI_RELAY_ALLOW_GENERATION=false\n',
+  'rai-ollama.conf': 'RAI_RELAY_ALLOW_GENERATION=false\nRAI_RELAY_MODELS_FILE=/etc/rai-ollama.models.json\n',
+  'rai-ollama.models.json': modelsJson,
 }
 await mkdir(dir, { recursive: true })
 let manifest = ''

@@ -1,4 +1,4 @@
-import { MAX_PREFIX_BYTES, MODEL_REF, REQUESTS_PER_MINUTE } from './privateOllamaPolicy.ts'
+import { MAX_PREFIX_BYTES, RAI_150M_MODEL_REF, REQUESTS_PER_MINUTE } from './privateOllamaPolicy.ts'
 import { CORPUS_VERSION } from '../benchmarks/lib/caseSchema.ts'
 import { GATEWAY_VERSION, type GatewayConfig, type ProviderId } from './config.ts'
 import { findPdfBrowser } from './export.ts'
@@ -45,6 +45,8 @@ export function buildSettingsPayload(
   const cpu = healthById.get('cpu')
   const privateProbe = healthById.get('ollama')
   const enabled = config.inferenceEnabled && (!config.privateOllama || privateProbe?.generationAllowed === true)
+  const adminModel = config.allowedModels?.find((ref) => ref === RAI_150M_MODEL_REF) ??
+    config.allowedModels?.[0] ?? RAI_150M_MODEL_REF
   const providers = config.privateOllama ? [{
     id: 'ollama', label: 'Ollama', envVar: 'RAI_GATEWAY_PRIVATE_OLLAMA', configured: true, baseUrl: null,
     reachable: privateProbe?.reachable ?? false, latencyMs: privateProbe?.latencyMs ?? null, error: privateProbe?.error ?? null,
@@ -88,7 +90,7 @@ export function buildSettingsPayload(
     ...(config.privateOllama ? {
       modelAvailable: privateProbe?.modelAvailable === true,
       ...(options.admin ? { adminPolicy: {
-        model: MODEL_REF, revision: privateProbe?.revision ?? null, relayEnabled: privateProbe?.generationAllowed === true,
+        model: adminModel, revision: privateProbe?.revision ?? null, relayEnabled: privateProbe?.generationAllowed === true,
       } } : {}),
     } : {}),
     limits: {

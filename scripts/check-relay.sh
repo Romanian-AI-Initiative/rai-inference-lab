@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 export MSYS_NO_PATHCONV=1
 npm run build:relay
 image=rai-g5-node18:local
-tar -cf - -C tests relay-node18.Dockerfile relay-socket.py -C ../.tmp/relay relay.mjs rai-ollama.service rai-ollama.socket rai-ollama.conf SHA256SUMS |
+tar -cf - -C tests relay-node18.Dockerfile relay-socket.py -C ../.tmp/relay relay.mjs rai-ollama.service rai-ollama.socket rai-ollama.conf rai-ollama.models.json SHA256SUMS |
   docker build -t "$image" -f relay-node18.Dockerfile -
 docker run --rm --network none "$image" sh -ec '
   /usr/bin/node --version

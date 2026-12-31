@@ -237,6 +237,8 @@ export const ro: typeof en = {
     modelHint:
       'Sunt listate doar modelele detectate care declară capacitatea de completare text. Selectarea unui model nu îl încarcă și nu pornește inferența.',
     noCompatibleModel: 'Niciun backend compatibil pentru completare conectat',
+    modelUnavailable: (id: string) => `${id} — indisponibil`,
+    modelUnavailableHint: (id: string) => `${id} nu este disponibil. Nu a fost înlocuit automat; selectați alt model autorizat sau așteptați releul.`,
     catalogueTitle: 'Catalog de modele',
     catalogueBase: 'Model lingvistic de bază',
     catalogueTask: 'Doar completare text — nu este un chatbot sau asistent instruit',

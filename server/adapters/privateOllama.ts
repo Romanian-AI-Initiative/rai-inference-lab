@@ -1,9 +1,39 @@
 import { GatewayError } from '../errors.ts'
-import { MAX_OUTPUT, MODEL, SOCKET, validDigest, validPrefix } from '../privateOllamaPolicy.ts'
+import {
+  MAX_OUTPUT,
+  PRIVATE_MODEL_POLICIES,
+  SOCKET,
+  parsePrivateModelDiscovery,
+  validPrefix,
+  type PrivateModelPolicy,
+} from '../privateOllamaPolicy.ts'
 import { emptyModelMetadata, isRecord } from './shared.ts'
 import { mapOllamaDoneReason, mapOllamaTelemetry } from './ollama.ts'
 import { exchange } from './socket.ts'
 import type { AdapterCompletionRequest, AdapterContext, AdapterModelInfo, AdapterStreamEvent, InferenceAdapter } from './types.ts'
+
+function policyModelInfo(policy: PrivateModelPolicy, digest: string): AdapterModelInfo {
+  return {
+    id: policy.model,
+    label: policy.label,
+    availability: 'listed',
+    revision: digest,
+    metadata: {
+      ...emptyModelMetadata(),
+      engine: 'Ollama',
+      quantisation: policy.quantisation,
+      maxContextLength: policy.contextWindow,
+    },
+    capabilities: {
+      chat: policy.capabilities.chat,
+      textCompletion: policy.capabilities.textCompletion,
+      streaming: true,
+      vision: false,
+      tools: false,
+      contextWindow: policy.contextWindow,
+    },
+  }
+}
 
 export class PrivateOllamaAdapter implements InferenceAdapter {
   readonly id = 'ollama'
@@ -16,16 +46,49 @@ export class PrivateOllamaAdapter implements InferenceAdapter {
 
   async discover(signal?: AbortSignal): Promise<{ enabled: boolean; models: AdapterModelInfo[] }> {
     for await (const frame of exchange(this.path, { discover: true }, signal)) {
-      const row = frame.installed
       if (typeof frame.enabled !== 'boolean') break
+      if (Array.isArray(frame.models)) {
+        const models: AdapterModelInfo[] = []
+        const seen = new Set<string>()
+        for (const raw of frame.models) {
+          const entry = parsePrivateModelDiscovery(raw)
+          if (entry === null) break
+          if (!entry.available) continue
+          if (entry.digest === null || entry.quantisation === null || seen.has(entry.model)) break
+          seen.add(entry.model)
+          models.push({
+            id: entry.model,
+            label: entry.label,
+            availability: 'listed',
+            revision: entry.digest,
+            metadata: {
+              ...emptyModelMetadata(),
+              engine: 'Ollama',
+              quantisation: entry.quantisation,
+              maxContextLength: entry.contextWindow,
+            },
+            capabilities: {
+              chat: entry.capabilities.chat,
+              textCompletion: entry.capabilities.textCompletion,
+              streaming: true,
+              vision: false,
+              tools: false,
+              contextWindow: entry.contextWindow,
+            },
+          })
+        }
+        return { enabled: frame.enabled, models }
+      }
+      // Backwards compatibility with the previous single-model relay response.
+      const row = frame.installed
       if (row === null) return { enabled: frame.enabled, models: [] }
-      if (!isRecord(row) || row.model !== MODEL || !validDigest(row.digest) ||
-          row.family !== 'llama' || row.quantisation !== 'Q5_K_M') break
-      return { enabled: frame.enabled, models: [{
-        id: MODEL, availability: 'listed', revision: row.digest,
-        metadata: { ...emptyModelMetadata(), engine: 'Ollama', quantisation: row.quantisation },
-        capabilities: { chat: false, textCompletion: true, streaming: true, vision: false, tools: false, contextWindow: null },
-      }] }
+      if (!isRecord(row) || typeof row.model !== 'string' || typeof row.digest !== 'string' ||
+          typeof row.family !== 'string' || typeof row.quantisation !== 'string') break
+      const policy = PRIVATE_MODEL_POLICIES.find(candidate => candidate.model === row.model &&
+        candidate.digest === row.digest && candidate.family === row.family &&
+        candidate.quantisation === row.quantisation)
+      if (policy === undefined) break
+      return { enabled: frame.enabled, models: [policyModelInfo(policy, policy.digest)] }
     }
     throw new GatewayError('backend_unreachable', 'Private provider unavailable.')
   }
@@ -43,7 +106,8 @@ export class PrivateOllamaAdapter implements InferenceAdapter {
   }
 
   async *streamCompletion(request: AdapterCompletionRequest, context: AdapterContext): AsyncIterable<AdapterStreamEvent> {
-    if (request.model !== MODEL || !validPrefix(request.prompt) || request.params.maxTokens > MAX_OUTPUT) {
+    if (typeof request.model !== 'string' || request.model.trim() === '' || request.model.length > 200 ||
+        !validPrefix(request.prompt) || request.params.maxTokens > MAX_OUTPUT || request.params.maxTokens < 1) {
       throw new GatewayError('invalid_request', 'Invalid private completion request.')
     }
     for await (const frame of exchange(this.path, request, context.signal)) {

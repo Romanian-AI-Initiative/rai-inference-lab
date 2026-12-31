@@ -3,6 +3,8 @@ import { errorText } from '../i18n/errors'
 import { tokens } from '../i18n/format'
 import { useLanguage } from '../i18n/useLanguage'
 import {
+  DEFAULT_COMPLETION_MODEL_LABEL,
+  DEFAULT_COMPLETION_MODEL_REF,
   completionParameters,
   type CompletionParams,
 } from '../lib/completion'
@@ -91,6 +93,11 @@ export function CompletionWorkspace({
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'error'>('idle')
   const completionModels = models.filter(isCompletionEligibleModel)
   const selectedModelInfo = completionModels.find((model) => model.id === selectedModel)
+  const selectedModelMissing = selectedModel !== '' && selectedModelInfo === undefined
+  const selectedModelDisplay =
+    selectedModel === DEFAULT_COMPLETION_MODEL_REF
+      ? `${DEFAULT_COMPLETION_MODEL_LABEL} (${DEFAULT_COMPLETION_MODEL_REF})`
+      : selectedModel
   const isStreaming = completionRun.status === 'streaming'
   const hasOutputPanel = completionRun.status !== 'idle'
   const prefixBytes = maxPrefixBytes === undefined ? 0 : new TextEncoder().encode(prompt).length
@@ -136,7 +143,9 @@ export function CompletionWorkspace({
       : !gatewayOnline
         ? t.textCompletion.offline
         : !executionAllowed
-          ? t.lab.select
+          ? selectedModelMissing
+            ? t.textCompletion.modelUnavailable(selectedModelDisplay)
+            : t.lab.select
           : selectedModelInfo !== undefined
             ? t.lab.selected(selectedModelInfo.label)
             : t.textCompletion.noCompatibleModel
@@ -252,20 +261,27 @@ export function CompletionWorkspace({
               <select
                 id="completion-model-select"
                 className={styles.modelSelect}
-                value={completionModels.some((model) => model.id === selectedModel) ? selectedModel : ''}
+                value={selectedModelInfo !== undefined ? selectedModel : ''}
                 onChange={(event) => onSelectedModelChange(event.target.value)}
                 disabled={isStreaming || completionModels.length === 0}
               >
-                {completionModels.length === 0 ? (
-                  <option value="">{t.textCompletion.noCompatibleModel}</option>
-                ) : (
-                  completionModels.map((model) => (
-                    <option key={model.id} value={model.id}>
-                      {model.label} · {providerLabel(model.provider)}
-                    </option>
-                  ))
+                {selectedModelMissing && (
+                  <option value="">{t.textCompletion.modelUnavailable(selectedModelDisplay)}</option>
                 )}
+                {completionModels.length === 0 && !selectedModelMissing && (
+                  <option value="">{t.textCompletion.noCompatibleModel}</option>
+                )}
+                {completionModels.map((model) => (
+                  <option key={model.id} value={model.id}>
+                    {model.label} · {providerLabel(model.provider)}
+                  </option>
+                ))}
               </select>
+              {selectedModelMissing && (
+                <p className={styles.fieldHint} role="status" data-tone="warning">
+                  {t.textCompletion.modelUnavailableHint(selectedModelDisplay)}
+                </p>
+              )}
               <p className={styles.fieldHint}>{t.textCompletion.modelHint}</p>
             </div>
 

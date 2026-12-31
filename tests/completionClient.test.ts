@@ -2,12 +2,15 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   COMPLETION_MAX_NEW_TOKENS_CEILING,
+  DEFAULT_COMPLETION_MODEL_LABEL,
+  DEFAULT_COMPLETION_MODEL_REF,
   DEFAULT_COMPLETION_PARAMS,
   buildCompletionRequest,
   completionMaxNewTokensLimit,
   completionParameters,
   completionParamsAreDefault,
   parseCompletionSeed,
+  resolveCompletionSelection,
 } from '../src/lib/completion.ts'
 import {
   findCompletionEligibleModel,
@@ -140,4 +143,52 @@ test('RO/EN completion UI messages and capability mismatch error translations ex
   assert.equal(messages.en.pages.completion, 'Text Completion')
   assert.equal(errorText('The selected model does not support this task.', 'ro'), 'Modelul selectat nu acceptă această sarcină.')
   assert.equal(errorText('The selected model does not support this task.', 'en'), 'The selected model does not support this task.')
+})
+
+test('default completion model is used when present and never silently replaced when unavailable', () => {
+  const rai = model({ id: DEFAULT_COMPLETION_MODEL_REF, label: DEFAULT_COMPLETION_MODEL_LABEL })
+  const ro = model({ id: 'ollama:rai-robaselm-125m-q5:latest', label: 'RoBaseLM 125M Q5' })
+  const other = model({ id: 'lmstudio:other-base', label: 'other-base', provider: 'lmstudio' })
+  const chatOnly = model({
+    id: 'ollama:chat',
+    capabilities: { ...model().capabilities, chat: true, textCompletion: false },
+  })
+  assert.equal(DEFAULT_COMPLETION_MODEL_LABEL, 'RAI 150M Base — Experimental')
+
+  const preferred = resolveCompletionSelection([other, ro, rai], '', DEFAULT_COMPLETION_MODEL_REF)
+  assert.equal(preferred.requestedModel, DEFAULT_COMPLETION_MODEL_REF)
+  assert.equal(preferred.selectedModel?.id, DEFAULT_COMPLETION_MODEL_REF)
+  assert.equal(preferred.defaultUnavailable, false)
+
+  const missing = resolveCompletionSelection([other, ro, chatOnly], '', DEFAULT_COMPLETION_MODEL_REF)
+  assert.equal(missing.requestedModel, DEFAULT_COMPLETION_MODEL_REF)
+  assert.equal(missing.selectedModel, undefined)
+  assert.equal(missing.defaultUnavailable, true)
+
+  const switched = resolveCompletionSelection([other, ro, rai], ro.id, DEFAULT_COMPLETION_MODEL_REF)
+  assert.equal(switched.requestedModel, ro.id)
+  assert.equal(switched.selectedModel?.id, ro.id)
+  assert.equal(switched.defaultUnavailable, false)
+
+  const missingSelection = resolveCompletionSelection([other, ro, rai], 'ollama:missing', DEFAULT_COMPLETION_MODEL_REF)
+  assert.equal(missingSelection.requestedModel, 'ollama:missing')
+  assert.equal(missingSelection.selectedModel, undefined)
+  assert.equal(missingSelection.defaultUnavailable, false)
+
+  const fallback = resolveCompletionSelection([chatOnly, other], '', null)
+  assert.equal(fallback.requestedModel, other.id)
+  assert.equal(fallback.selectedModel?.id, other.id)
+  assert.equal(fallback.defaultUnavailable, false)
+  const none = resolveCompletionSelection([chatOnly], '', null)
+  assert.equal(none.requestedModel, '')
+  assert.equal(none.selectedModel, undefined)
+})
+
+test('RO/EN completion unavailable messages exist and include the model identifier', () => {
+  for (const language of ['ro', 'en'] as const) {
+    const t = messages[language].textCompletion
+    const unavailable = t.modelUnavailable(DEFAULT_COMPLETION_MODEL_REF)
+    assert.ok(unavailable.includes(DEFAULT_COMPLETION_MODEL_REF))
+    assert.ok(t.modelUnavailableHint(DEFAULT_COMPLETION_MODEL_REF).includes(DEFAULT_COMPLETION_MODEL_REF))
+  }
 })

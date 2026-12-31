@@ -232,6 +232,8 @@ export const en = {
     modelHint:
       'Only discovered models advertising text-completion capability are listed. Selecting a model never loads it or starts inference.',
     noCompatibleModel: 'No compatible completion backend connected',
+    modelUnavailable: (id: string) => `${id} — unavailable`,
+    modelUnavailableHint: (id: string) => `${id} is unavailable. It was not replaced automatically; select another authorised model or wait for the relay.`,
     catalogueTitle: 'Model catalogue',
     catalogueBase: 'Base language model',
     catalogueTask: 'Text completion only — not a chatbot or instruction-tuned assistant',

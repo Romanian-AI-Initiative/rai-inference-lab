@@ -6,8 +6,9 @@ This document covers the minimal production Compose integration for the already 
 
 - Socket: `/run/rai-ollama/relay.sock`
 - Dedicated relay client group: `rai-ollama-client`, GID `986`
-- Approved model: `rai-robaselm-125m-q5:latest`
-- Digest verified: `cf2e8a114c8a95cb36a621339852d1de3f78dc9679369c195c7f6004d00ac783`
+- Approved models (host policy `/etc/rai-ollama.models.json`):
+  - default `rai-150m-base:latest` — `RAI 150M Base — Experimental`, GGUF F16, digest `01c3ddc89d83c2df9415b72921e264432b4fe903d3104b080cfe5d388bec8324`, `num_thread=2`
+  - `rai-robaselm-125m-q5:latest` — `RoBaseLM 125M Q5`, llama Q5_K_M, digest `cf2e8a114c8a95cb36a621339852d1de3f78dc9679369c195c7f6004d00ac783`
 - Host generation: disabled (`RAI_RELAY_ALLOW_GENERATION=false`)
 
 The application gateway remains **discovery-only** and generation stays disabled on both sides.
@@ -20,7 +21,7 @@ The previous `compose.ollama-review.yaml` overlay could not be assumed to be loa
 - `RAI_GATEWAY_ENABLE_INFERENCE=false` (pinned literal)
 - `RAI_DEPLOY_ALLOW_INFERENCE=false` (pinned literal)
 - `RAI_GATEWAY_OLLAMA_URL=off` and `RAI_GATEWAY_LMSTUDIO_URL=off`
-- Fixed single allowlist: `RAI_GATEWAY_ALLOWED_MODELS=ollama:rai-robaselm-125m-q5:latest`
+- Explicit approved allowlist: `RAI_GATEWAY_ALLOWED_MODELS=ollama:rai-150m-base:latest,ollama:rai-robaselm-125m-q5:latest` (RAI 150M default; RoBaseLM switchable)
 - Bounded private limits/timeouts: max/default output `128`, concurrency `1`, discovery `2500 ms`, first token `60000 ms`, idle `30000 ms`, total `120000 ms`
 - Recording remains off: `RAI_GATEWAY_RECORD_RUNS=false`, `RAI_GATEWAY_RECORD_PROMPTS=false`
 - Read-only long-syntax bind mount of `/run/rai-ollama` to `/run/rai-ollama`, with `bind.create_host_path: false`
@@ -71,7 +72,8 @@ For the existing RAI Docker Compose resource, after Founder approval:
 - **Relay/socket unavailable while host directory exists:** the gateway still starts healthy, reports the private provider unreachable/disconnected, offers zero private models, and remains fail-closed. It never synthesises results or falls back to another provider.
 - **Wrong or missing supplemental GID:** the app cannot connect to the socket (`EACCES`), discovery is unavailable, and no model is advertised. The app does not add other groups.
 - **Generation requested while disabled:** the gateway refuses authorisation (403/503 path) and the host relay denies generation; host `RAI_RELAY_ALLOW_GENERATION=false` is unchanged.
-- **Other host models:** the relay admits only the pinned name, llama family, Q5_K_M and digest; the gateway admits only `ollama:rai-robaselm-125m-q5:latest`; direct Ollama/LM Studio URLs are `off`. No other installed model is discoverable or selectable.
+- **Other host models:** the relay admits only entries in `/etc/rai-ollama.models.json` (name, family, quantisation and exact digest per entry); the gateway admits only `ollama:rai-150m-base:latest` and `ollama:rai-robaselm-125m-q5:latest`; direct Ollama/LM Studio URLs are `off`. No other installed model is discoverable or selectable. Approved entries with `executable:false` are discoverable but generation is denied by the relay.
+- **RAI 150M unavailable:** discovery returns it with `available:false` (or omits it from operational models); Raw Completion keeps `RAI 150M Base — Experimental` selected as the unavailable default and does not silently switch to another model.
 
 ## Founder deployment procedure (approval-only, not executed)
 
@@ -131,3 +133,28 @@ For the existing RAI Docker Compose resource, after Founder approval:
 - Base + `compose.ollama-review.yaml`: PASS with generation gates still `false`; no duplicate group/mount in the base overlay.
 - `npm run typecheck`, `npm run lint`, `npm test`, production build and browser tests: recorded in the final report for this change.
 - No VPS, Coolify, real model weights, real Ollama request, generation or DNS/firewall change was used.
+
+
+## RAI-G5-MODELS-004 update — prepared locally, not deployed
+
+The repository now includes dynamic multi-model discovery and switching. **Nothing in this section has been applied to the VPS relay or production Coolify resource.**
+
+### VPS model preparation already performed (Step 1D, VPS Ollama only)
+
+- Previous `rai-150m-base:latest` (safetensors/mlx, digest `eac7201adfb786e8a9a6702872a8a28c158d81b41ae5e9dd6d19a9d03ba74d63`) was preserved as rollback tag `rai-150m-base:rollback-eac720` and manifest copy `/srv/rai-models/rollback/rai-150m-base-latest-eac720….manifest.json`.
+- New `rai-150m-base:latest` uses the F16 GGUF blob (`2ba642f535162d2940fcea7f38e8a1ecbf020db94e6b06a577ee7a223e57ef3b`) with Modelfile `TEMPLATE {{ .Prompt }}`, `num_thread=2`, `num_ctx=1024`, `num_predict=128`, `temperature=0.7`, `top_p=0.9`; digest `01c3ddc89d83c2df9415b72921e264432b4fe903d3104b080cfe5d388bec8324`. Existing six models and the production relay were not changed.
+
+### Production deployment sequence (separate Founder approval; not executed)
+
+1. Approve and publish the reviewed `feature/models-004-discovery` commit; keep Auto Deploy off.
+2. On the VPS, stage the new relay bundle (`relay.mjs`, `rai-ollama.service`, `rai-ollama.socket`, `rai-ollama.conf`, `rai-ollama.models.json`, `SHA256SUMS`) from `npm run build:relay` in root-only staging. Verify `sha256sum --strict -c SHA256SUMS` and `/usr/bin/node --check relay.mjs`.
+3. Install `/etc/rai-ollama.models.json` (root:root 0644) and updated `/etc/rai-ollama.conf` (root:root 0600, `RAI_RELAY_ALLOW_GENERATION=false`, `RAI_RELAY_MODELS_FILE=/etc/rai-ollama.models.json`) and `/opt/rai-ollama/relay.mjs`; keep generation disabled. `systemctl daemon-reload` only if unit files changed; restart only the dedicated `rai-ollama.socket`/`rai-ollama.service`, never `ollama.service`.
+4. Verify relay discovery over the socket for UID 10001 with the supplemental group: `enabled:false`, two approved models with expected digests/default/capabilities, no unapproved host models, group-less access still `EACCES`, and no relay logs.
+5. Deploy the reviewed app commit through Coolify (generation still pinned false). Verify `/api/health` (`inferenceEnabled:false`, private reachable, `defaultCompletionModel: ollama:rai-150m-base:latest`), `/api/models` (two approved models in policy order, no other host models, catalogue suppressed for connected RAI model), authenticated member Settings, and 503/401/403 for disabled generation/unauthorised paths.
+6. Only under separate real-model smoke approval: set host `RAI_RELAY_ALLOW_GENERATION=true` and the restricted staging app's two approval flags; run short Romanian raw completions with RAI 150M default, switch explicitly to RoBaseLM, verify streaming, telemetry, cancellation, quota and logs; then revert all gates to disabled.
+
+### Rollback
+
+1. Revert the Coolify app resource to the previous verified release (`88e024a` release 002) with generation disabled; if needed, restore previous `compose.yaml` allowlist `ollama:rai-robaselm-125m-q5:latest`.
+2. Restore the previous relay bundle/config (`/opt/rai-ollama/relay.mjs`, `/etc/rai-ollama.conf`; remove `/etc/rai-ollama.models.json`) and restart only the dedicated relay. The previous relay and app remain compatible.
+3. Roll back the VPS model tag only if required: `OLLAMA_HOST=127.0.0.1:11434 ollama cp rai-150m-base:rollback-eac720 rai-150m-base:latest` (do not restart Ollama; rollback manifest/digest backup remains under `/srv/rai-models/rollback/`). Do not delete the promoted F16 tag or other installed models unless separately approved.

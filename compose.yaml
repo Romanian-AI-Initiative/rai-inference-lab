@@ -44,14 +44,15 @@ services:
       - RAI_AUTH_GITHUB_ORG=${RAI_AUTH_GITHUB_ORG:-Romanian-AI-Initiative}
       - RAI_AUTH_SESSION_TTL_SECONDS=${RAI_AUTH_SESSION_TTL_SECONDS:-28800}
       - RAI_AUTH_MEMBERSHIP_TTL_SECONDS=${RAI_AUTH_MEMBERSHIP_TTL_SECONDS:-300}
-      # Private host relay discovery only: fixed allowlist and bounded limits.
+      # Private host relay discovery only: explicit approved-model allowlist
+      # (RAI 150M Base default first, then RoBaseLM) and bounded limits.
       # Generation is pinned off here and on the host relay.
       - RAI_GATEWAY_PRIVATE_OLLAMA=true
       - RAI_GATEWAY_ENABLE_INFERENCE=false
       - RAI_DEPLOY_ALLOW_INFERENCE=false
       - RAI_GATEWAY_OLLAMA_URL=off
       - RAI_GATEWAY_LMSTUDIO_URL=off
-      - RAI_GATEWAY_ALLOWED_MODELS=ollama:rai-robaselm-125m-q5:latest
+      - RAI_GATEWAY_ALLOWED_MODELS=ollama:rai-150m-base:latest,ollama:rai-robaselm-125m-q5:latest
       - RAI_GATEWAY_MAX_OUTPUT_TOKENS=128
       - RAI_GATEWAY_DEFAULT_MAX_TOKENS=128
       - RAI_GATEWAY_MAX_CONCURRENT_RUNS=1

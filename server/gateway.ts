@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { performance } from 'node:perf_hooks'
 import { PrivateOllamaAdapter } from './adapters/privateOllama.ts'
 import { MemberQuota } from './memberQuota.ts'
-import { MAX_PREFIX_BYTES, MODEL_REF, validPrefix } from './privateOllamaPolicy.ts'
+import { MAX_PREFIX_BYTES, RAI_150M_MODEL_REF, validPrefix } from './privateOllamaPolicy.ts'
 import { CpuAdapter, CPU_MODEL } from './adapters/cpu.ts'
 import { createAdapters } from './adapters/registry.ts'
 import { createGitHubAuthClient, type GitHubAuthClient } from './auth/github.ts'
@@ -179,8 +179,12 @@ export function createGateway(config: GatewayConfig, deps: GatewayDependencies =
     try {
       if (adapter instanceof PrivateOllamaAdapter) {
         const info = await adapter.discover(AbortSignal.timeout(config.discoveryTimeoutMs))
+        const preferredRef = config.allowedModels?.find((ref) => ref === RAI_150M_MODEL_REF) ??
+          config.allowedModels?.[0] ?? RAI_150M_MODEL_REF
+        const preferredRaw = preferredRef.startsWith('ollama:') ? preferredRef.slice('ollama:'.length) : null
+        const preferredModel = info.models.find((model) => model.id === preferredRaw) ?? info.models[0]
         return { id: adapter.id, reachable: true, latencyMs: roundMs(now() - startedAt),
-          revision: info.models[0]?.revision ?? null, generationAllowed: info.enabled, modelAvailable: info.models.length === 1 }
+          revision: preferredModel?.revision ?? null, generationAllowed: info.enabled, modelAvailable: info.models.length > 0 }
       }
       await adapter.health(AbortSignal.timeout(config.discoveryTimeoutMs))
       return { id: adapter.id, reachable: true, latencyMs: roundMs(now() - startedAt) }
@@ -205,7 +209,7 @@ export function createGateway(config: GatewayConfig, deps: GatewayDependencies =
           const metadata = normaliseModelMetadata(model.metadata)
           return {
             id: `${adapter.id}:${model.id}`,
-            label: model.id,
+            label: model.label ?? model.id,
             provider: adapter.id,
             capabilities: model.capabilities,
             availability: model.availability,
@@ -240,6 +244,9 @@ export function createGateway(config: GatewayConfig, deps: GatewayDependencies =
         version: GATEWAY_VERSION,
         inferenceEnabled: config.inferenceEnabled && (!config.privateOllama || providers[0]?.generationAllowed === true),
         requireResidentModel: config.requireResidentModel,
+        ...(config.privateOllama ? {
+          defaultCompletionModel: config.allowedModels?.includes(RAI_150M_MODEL_REF) ? RAI_150M_MODEL_REF : null,
+        } : {}),
         limits: {
           ...(config.privateOllama ? { maxPrefixBytes: MAX_PREFIX_BYTES } : {}),
           maxOutputTokens: config.maxOutputTokens,
@@ -261,7 +268,8 @@ export function createGateway(config: GatewayConfig, deps: GatewayDependencies =
       {
         models: results.flatMap((result) => result.models),
         providers: results.map((result) => result.provider),
-        catalogue: results.some((r) => r.models.some((m) => m.id === `cpu:${CPU_MODEL}`)) ? [] : MODEL_CATALOGUE,
+        catalogue: results.some((r) => r.models.some((m) =>
+          m.id === `cpu:${CPU_MODEL}` || m.id === RAI_150M_MODEL_REF)) ? [] : MODEL_CATALOGUE,
         fetchedAt: new Date().toISOString(),
       },
       cors,
@@ -318,7 +326,7 @@ export function createGateway(config: GatewayConfig, deps: GatewayDependencies =
 
     if (config.privateOllama) {
       if (memberId === undefined) throw new GatewayError('unauthenticated', 'Sign in is required.')
-      if (kind !== 'completion' || modelRef !== MODEL_REF) throw new GatewayError('capability_mismatch', 'Completion only.')
+      if (kind !== 'completion') throw new GatewayError('capability_mismatch', 'Completion only.')
       if (!validPrefix(completionPrompt)) throw new GatewayError('payload_too_large', 'Private prefix exceeds 512 UTF-8 bytes.')
       quota.take(memberId, now())
       if (activeRuns >= 1) throw new GatewayError('overloaded', 'Gateway busy.')

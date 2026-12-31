@@ -83,6 +83,8 @@ export interface GatewaySnapshot {
   providersReachable: number
  /** Server-authoritative inference limits; null when unavailable (offline or legacy gateway). */
   limits: GatewayLimits | null
+ /** Server-authoritative default completion model (null = legacy first-eligible fallback). */
+  defaultCompletionModel: string | null
  /** True when /api/health answered, even if no provider is reachable. */
   gatewayReachable: boolean
   requireResidentModel: boolean
@@ -104,6 +106,7 @@ export const OFFLINE_SNAPSHOT: GatewaySnapshot = {
   inferenceEnabled: false,
   providersReachable: 0,
   limits: null,
+  defaultCompletionModel: null,
   gatewayReachable: false,
   requireResidentModel: false,
   providers: [],
@@ -389,6 +392,11 @@ export async function fetchGatewaySnapshot(
       providers,
       checkedAt: typeof health.checkedAt === 'string' && health.checkedAt !== '' ? health.checkedAt : null,
       limits: parseGatewayLimits(health.limits),
+      defaultCompletionModel:
+        typeof health.defaultCompletionModel === 'string' &&
+        /^[a-z0-9-]+:.+$/.test(health.defaultCompletionModel)
+          ? health.defaultCompletionModel
+          : null,
     }
 
     let models: GatewayModel[] = []

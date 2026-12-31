@@ -142,8 +142,8 @@ All modes share the following:
 - `compose.yaml` enables **private host relay discovery only** through a
   read-only `/run/rai-ollama` socket bind (`bind.create_host_path:false`) and a
   required `RAI_RELAY_CLIENT_GID` supplemental group (verified host value `986`).
-  It pins `RAI_GATEWAY_PRIVATE_OLLAMA=true`, the single approved allowlist
-  `ollama:rai-robaselm-125m-q5:latest`, bounded private limits/timeouts,
+  It pins `RAI_GATEWAY_PRIVATE_OLLAMA=true`, the explicit approved allowlist
+  `ollama:rai-150m-base:latest,ollama:rai-robaselm-125m-q5:latest`, bounded private limits/timeouts,
   `RAI_GATEWAY_ENABLE_INFERENCE=false`, `RAI_DEPLOY_ALLOW_INFERENCE=false`,
   direct provider URLs `off` and recording `false`. See
   [COOLIFY-PRIVATE-SOCKET.md](COOLIFY-PRIVATE-SOCKET.md).
@@ -221,7 +221,7 @@ Coolify or prefer the Compose resource so the declared limits apply.
 | `RAI_AUTH_MEMBERSHIP_TTL_SECONDS` | No (default `300`) | Membership revalidation interval, 30–3600 s. |
 | `RAI_GATEWAY_ENABLE_INFERENCE`, `RAI_DEPLOY_ALLOW_INFERENCE` | Set by compose (`false`) | Do not override until explicitly approved; generation requires separate host relay and overlay approval. |
 | `RAI_GATEWAY_OLLAMA_URL`, `RAI_GATEWAY_LMSTUDIO_URL` | Set by compose (`off`) | Direct HTTP providers stay off; private discovery uses only the read-only relay socket. |
-| `RAI_GATEWAY_PRIVATE_OLLAMA`, `RAI_GATEWAY_ALLOWED_MODELS` and private limits | Set by compose | Fixed literals: private discovery on, single approved allowlist, bounded private limits; do not override with UI variables. |
+| `RAI_GATEWAY_PRIVATE_OLLAMA`, `RAI_GATEWAY_ALLOWED_MODELS` and private limits | Set by compose | Fixed literals: private discovery on, explicit two-model allowlist (RAI 150M default + RoBaseLM), bounded private limits; do not override with UI variables. |
 | `RAI_GATEWAY_RECORD_RUNS`, `RAI_GATEWAY_RECORD_PROMPTS` | Set by compose (`false`) | Leave off (no writable/persistent volume; only the read-only relay socket bind is mounted). |
 | `RAI_DEPLOY_ALLOW_INFERENCE` | Not set (`false`) | Second gate; only with explicit founder approval. |
 | `RAI_GATEWAY_PUBLIC_ORIGIN`, `RAI_GATEWAY_PORT`, `NODE_ENV` | Derived in container | Entrypoint sets `RAI_GATEWAY_PUBLIC_ORIGIN=$RAI_PUBLIC_ORIGIN`, `RAI_GATEWAY_PORT=8787`, `NODE_ENV=production`. Do not override. |
