@@ -1613,6 +1613,32 @@ async function main() {
       assert.equal(state.lastRequest, null)
     })
 
+    await runTest('completion: approved 32-token server ceiling is honored end-to-end (invalid_request regression)', async () => {
+      resetScenario()
+      state.limits = { maxOutputTokens: 32, defaultMaxTokens: 32, maxPrefixBytes: 512 }
+      await page.navigate('/#/completion')
+      await page.waitFor("document.querySelector('#completion-title') !== null", 6000, 'completion shell')
+      await page.clickSelector('details summary')
+      await page.waitFor("document.querySelector('#completion-max-new-tokens') !== null", 2000, 'advanced completion parameters')
+      const advanced = await page.evaluate(`(() => ({
+        maxNew: document.querySelector('#completion-max-new-tokens').value,
+        maxAttr: document.querySelector('#completion-max-new-tokens').getAttribute('max'),
+        disabledPresets: Array.from(document.querySelectorAll('button')).filter((button) =>
+          ['128', '256', '512', '1024'].includes((button.textContent || '').trim()) && button.disabled).length,
+      }))()`)
+      assert.equal(advanced.maxNew, '32')
+      assert.equal(advanced.maxAttr, '32')
+      assert.equal(advanced.disabledPresets, 4)
+      const prompt = 'România este o țară situată în'
+      await page.typeInto('#completion-prompt', prompt)
+      await page.clickButtonContaining('Generate continuation')
+      await page.waitFor("document.body.innerText.includes('poate ajuta')", 5000, 'completion streamed')
+      await page.waitFor("document.body.innerText.includes('Generation complete.')", 5000, 'completion done')
+      assert.equal(state.lastRequest.kind, 'completion')
+      assert.equal(state.lastRequest.body.prompt, prompt)
+      assert.equal(state.lastRequest.body.parameters.max_new_tokens, 32)
+    })
+
     await runTest('completion: base-model continuation streams with truthful metadata, catalogue and stop', async () => {
       resetScenario()
       await page.navigate('/#/completion')

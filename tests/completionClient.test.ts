@@ -21,6 +21,9 @@ import {
 import { messages } from '../src/i18n/messages.ts'
 import { errorText } from '../src/i18n/errors.ts'
 import { knownGatewayError } from '../src/lib/gatewayErrors.ts'
+import { parseGatewayLimits } from '../src/lib/gateway.ts'
+import { resolveTokenPresets } from '../src/lib/tokenPresets.ts'
+import { validateCompletionRequest } from '../server/validation.ts'
 
 function model(overrides: Partial<GatewayModel> = {}): GatewayModel {
   return {
@@ -203,4 +206,29 @@ test('busy error keeps the stable overloaded identifier with localized model-bus
     'The model is currently busy. Please try again in a few seconds.')
   assert.equal(errorText('The model is currently busy. Please try again in a few seconds.', 'ro'),
     'Modelul este ocupat momentan. Te rugăm să încerci din nou în câteva secunde.')
+})
+
+test('browser completion honors the approved 32-token server ceiling instead of submitting 128 (invalid_request regression)', () => {
+  const limits = parseGatewayLimits({ maxOutputTokens: 32, defaultMaxTokens: 32, maxPrefixBytes: 512 })
+  assert.deepEqual(limits, { maxOutputTokens: 32, defaultMaxTokens: 32, maxPrefixBytes: 512 })
+  const limit = completionMaxNewTokensLimit(limits)
+  assert.equal(limit, 32)
+  const effective = {
+    ...DEFAULT_COMPLETION_PARAMS,
+    maxNewTokens: Math.min(Math.max(1, DEFAULT_COMPLETION_PARAMS.maxNewTokens), limit),
+  }
+  assert.equal(effective.maxNewTokens, 32)
+  const request = buildCompletionRequest('ollama:rai-150m-base:latest', 'România este o țară situată în', effective)
+  assert.equal((request.parameters as Record<string, unknown>).max_new_tokens, 32)
+  const accepted = validateCompletionRequest(request, { maxOutputTokens: 32, defaultMaxTokens: 32 })
+  assert.equal(accepted.params.maxTokens, 32)
+  // The pre-fix browser payload used the client fallback 128 and was rejected by the server.
+  const oldRequest = buildCompletionRequest('ollama:rai-150m-base:latest', 'România este o țară situată în', DEFAULT_COMPLETION_PARAMS)
+  assert.throws(
+    () => validateCompletionRequest(oldRequest, { maxOutputTokens: 32, defaultMaxTokens: 32 }),
+    /parameters\.max_new_tokens must be an integer between 1 and 32/,
+  )
+  const presets = resolveTokenPresets(limits, null)
+  assert.equal(presets.ceiling, 32)
+  assert.ok(presets.options.every((option) => !option.enabled))
 })

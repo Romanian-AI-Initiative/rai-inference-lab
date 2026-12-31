@@ -80,7 +80,15 @@ test('resolveTokenPresets falls back to capability contextWindow and unknown lim
   assert.equal(fallback.ceiling, 4096)
   assert.ok(fallback.options.every((option) => option.enabled))
 
-  const malformed = resolveTokenPresets({ maxOutputTokens: 64, defaultMaxTokens: 64 }, null)
+  const smallApprovedCap = resolveTokenPresets({ maxOutputTokens: 32, defaultMaxTokens: 32 }, null)
+  assert.equal(smallApprovedCap.ceiling, 32)
+  assert.ok(smallApprovedCap.options.every((option) => !option.enabled))
+  assert.match(smallApprovedCap.options[0].reason ?? '', /Exceeds server limit \(32 tokens\)/)
+
+  const smallCap = resolveTokenPresets({ maxOutputTokens: 64, defaultMaxTokens: 64 }, null)
+  assert.equal(smallCap.ceiling, 64)
+  assert.ok(smallCap.options.every((option) => !option.enabled))
+
+  const malformed = resolveTokenPresets({ maxOutputTokens: 0, defaultMaxTokens: 0 }, null)
   assert.equal(malformed.ceiling, 4096)
-  assert.ok(malformed.options.every((option) => option.enabled))
 })

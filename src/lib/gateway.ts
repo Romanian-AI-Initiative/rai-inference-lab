@@ -122,7 +122,7 @@ export function parseGatewayLimits(value: unknown): GatewayLimits | null {
   if (
     typeof max !== 'number' ||
     !Number.isInteger(max) ||
-    max < LAB_TOKEN_STEP ||
+    max < 1 ||
     max > CLIENT_MAX_OUTPUT_TOKENS
   ) {
     return null
@@ -154,8 +154,10 @@ export interface LabTokenLimits {
 /**
  * Resolves the Lab max-token slider range from server limits. The slider step
  * is chosen so the exact server ceiling and the aligned server default are
- * both reachable; malformed or sub-128 limits defensively fall back to the
- * approved client defaults. Server-side enforcement is unchanged.
+ * both reachable. Smaller valid server ceilings (for example the approved
+ * private 32-token cap) are honored exactly with a 1-token step; only
+ * malformed limits fall back to the approved client defaults. Server-side
+ * enforcement is unchanged.
  */
 export function resolveLabTokenLimits(limits: GatewayLimits | null): LabTokenLimits {
   const fallback: LabTokenLimits = {
@@ -169,7 +171,15 @@ export function resolveLabTokenLimits(limits: GatewayLimits | null): LabTokenLim
     return fallback
   }
   const rawMax = Math.floor(limits.maxOutputTokens)
-  if (rawMax < LAB_TOKEN_STEP) return fallback
+  if (rawMax < 1 || rawMax > CLIENT_MAX_OUTPUT_TOKENS) return fallback
+  if (rawMax < LAB_TOKEN_STEP) {
+    return {
+      min: 1,
+      max: rawMax,
+      step: 1,
+      default: Math.min(Math.max(1, Math.floor(limits.defaultMaxTokens)), rawMax),
+    }
+  }
   const max = Math.min(CLIENT_MAX_OUTPUT_TOKENS, rawMax)
   const width = max - LAB_TOKEN_STEP
   const step = width === 0 ? LAB_TOKEN_STEP : gcd(LAB_TOKEN_STEP, width)
