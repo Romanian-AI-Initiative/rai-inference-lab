@@ -150,7 +150,7 @@ test('relay discovers approved models dynamically with availability, identity an
     contextWindow: 4096, maxContext: 1024, maxOutput: 32, numThread: 2, executable: true, default: true,
   })
   assert.equal(models[1].model, MODEL)
-  assert.equal(models[1].numThread, null)
+  assert.equal(models[1].numThread, 2)
   assert.equal(models[1].default, false)
   assert.deepEqual(frame.installed, { model: MODEL, digest: MODEL_DIGEST, family: 'llama', quantisation: 'Q5_K_M' })
   const listed = await adapter.listModels()
@@ -213,7 +213,7 @@ test('newly installed approved model becomes discoverable without code change bu
   })
 })
 
-test('relay enforces model-specific num_thread, context, output and parameter bounds', async t => {
+test('relay enforces num_thread=2 for both models and model-specific context/output bounds', async t => {
   const { adapter, state } = await fixture(t)
   const consume = async (body: object) => {
     for await (const _ of adapter.streamCompletion(body as never, { signal: AbortSignal.timeout(3000), runId: 'test' })) { /* collect */ }
@@ -226,7 +226,7 @@ test('relay enforces model-specific num_thread, context, output and parameter bo
   await consume(roBody)
   assert.deepEqual(JSON.parse(state.bodies[1]), {
     model: MODEL, prompt: 'prefix', raw: true, stream: true,
-    options: { num_ctx: 1024, num_predict: 8, temperature: 0.7, top_p: 0.9 },
+    options: { num_ctx: 1024, num_predict: 8, temperature: 0.7, top_p: 0.9, num_thread: 2 },
   })
   await consume({ ...raiBody, params: { temperature: 0, topP: 1, maxTokens: 4, seed: 7 } })
   assert.deepEqual(JSON.parse(state.bodies[2]).options, {

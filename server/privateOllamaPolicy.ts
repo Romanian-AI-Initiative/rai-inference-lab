@@ -97,6 +97,7 @@ export const PRIVATE_MODEL_POLICIES: readonly PrivateModelPolicy[] = [
     contextWindow: 4096,
     maxContext: CONTEXT,
     maxOutput: INITIAL_PRIVATE_MAX_OUTPUT,
+    numThread: 2,
     executable: true,
     default: false,
   },

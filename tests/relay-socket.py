@@ -38,7 +38,7 @@ class Mock(BaseHTTPRequestHandler):
         assert self.path == '/api/generate'
         body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         assert body == {'model': MODEL, 'prompt': SAMPLE['prompt'], 'raw': True, 'stream': True,
-                       'options': {'num_ctx': 1024, 'num_predict': 8, 'temperature': 0.7, 'top_p': 0.9}}
+                       'options': {'num_ctx': 1024, 'num_predict': 8, 'temperature': 0.7, 'top_p': 0.9, 'num_thread': 2}}
         self.send_response(200)
         self.send_header('Content-Type', 'application/x-ndjson')
         self.end_headers()
