@@ -17,17 +17,17 @@ function composeEnv(source: string): Record<string, string> {
   return env
 }
 
-test('production compose enables discovery-only private relay with read-only socket access', () => {
+test('production compose enables approved private inference for authenticated contributors with read-only socket access', () => {
   const compose = readRepoFile('compose.yaml')
   const env = composeEnv(compose)
   assert.equal(env.RAI_GATEWAY_PRIVATE_OLLAMA, 'true')
-  assert.equal(env.RAI_GATEWAY_ENABLE_INFERENCE, 'false')
-  assert.equal(env.RAI_DEPLOY_ALLOW_INFERENCE, 'false')
+  assert.equal(env.RAI_GATEWAY_ENABLE_INFERENCE, 'true')
+  assert.equal(env.RAI_DEPLOY_ALLOW_INFERENCE, 'true')
   assert.equal(env.RAI_GATEWAY_OLLAMA_URL, 'off')
   assert.equal(env.RAI_GATEWAY_LMSTUDIO_URL, 'off')
   assert.equal(env.RAI_GATEWAY_ALLOWED_MODELS, `${RAI_150M_MODEL_REF},${MODEL_REF}`)
-  assert.equal(env.RAI_GATEWAY_MAX_OUTPUT_TOKENS, '128')
-  assert.equal(env.RAI_GATEWAY_DEFAULT_MAX_TOKENS, '128')
+  assert.equal(env.RAI_GATEWAY_MAX_OUTPUT_TOKENS, '32')
+  assert.equal(env.RAI_GATEWAY_DEFAULT_MAX_TOKENS, '32')
   assert.equal(env.RAI_GATEWAY_MAX_CONCURRENT_RUNS, '1')
   assert.equal(env.RAI_GATEWAY_DISCOVERY_TIMEOUT_MS, '2500')
   assert.equal(env.RAI_GATEWAY_FIRST_TOKEN_TIMEOUT_MS, '60000')
@@ -39,8 +39,9 @@ test('production compose enables discovery-only private relay with read-only soc
   assert.equal(compose.includes('RAI_PRIVATE_ENABLE_INFERENCE'), false)
   assert.match(compose, /- RAI_RELAY_CLIENT_GID=\$\{RAI_RELAY_CLIENT_GID:\?[^}\n]+\}/)
   assert.equal(/\$\{[^}]*RAI_GATEWAY_(?:PRIVATE_OLLAMA|ENABLE_INFERENCE|ALLOWED_MODELS|OLLAMA_URL|LMSTUDIO_URL)/.test(compose), false)
-  assert.equal(/RAI_GATEWAY_ENABLE_INFERENCE\s*[:=]\s*['"]?true/.test(compose), false)
+  assert.equal(/RAI_GATEWAY_ENABLE_INFERENCE\s*[:=]\s*['"]?false/.test(compose), false)
   assert.equal(/RAI_GATEWAY_ENABLE_INFERENCE\s*[:=]\s*\$\{/.test(compose), false)
+  assert.equal(/RAI_DEPLOY_ALLOW_INFERENCE\s*[:=]\s*['"]?false/.test(compose), false)
 
   assert.match(compose, /read_only: true/)
   assert.match(compose, /tmpfs:\s*\n\s*- \/tmp:size=32m/)
@@ -65,7 +66,7 @@ test('production compose enables discovery-only private relay with read-only soc
   assert.equal(/group_add:\s*\n\s*- ['"]?986['"]?/.test(compose), false)
 })
 
-test('production compose environment satisfies private discovery config and keeps generation closed', () => {
+test('production compose environment satisfies approved private inference config with bounded output', () => {
   const env = composeEnv(readRepoFile('compose.yaml'))
   const base = {
     ...env,
@@ -76,18 +77,20 @@ test('production compose environment satisfies private discovery config and keep
   }
   const config = loadConfigFromEnv(base)
   assert.equal(config.privateOllama, true)
-  assert.equal(config.inferenceEnabled, false)
+  assert.equal(config.inferenceEnabled, true)
   assert.equal(config.requireResidentModel, false)
   assert.deepEqual(config.allowedModels, [RAI_150M_MODEL_REF, MODEL_REF])
-  assert.equal(config.maxOutputTokens, 128)
-  assert.equal(config.defaultMaxTokens, 128)
+  assert.equal(config.maxOutputTokens, 32)
+  assert.equal(config.defaultMaxTokens, 32)
   assert.equal(config.maxConcurrentRuns, 1)
   assert.equal(config.recordRuns, false)
   assert.equal(config.includePromptsInRecords, false)
   assert.deepEqual(config.providers, [])
-  assert.throws(() => loadConfigFromEnv({ ...base, RAI_AUTH_MODE: 'basic' }), /private Ollama deployment configuration/)
+  assert.throws(() => loadConfigFromEnv({ ...base, RAI_AUTH_MODE: 'basic' }), /Deployed inference requires GitHub OAuth and explicit approval/)
   assert.throws(() => loadConfigFromEnv({ ...base, RAI_AUTH_GITHUB_ORG: 'other' }), /private Ollama deployment configuration/)
-  assert.throws(() => loadConfigFromEnv({ ...base, RAI_GATEWAY_ENABLE_INFERENCE: 'true' }), /Deployed inference requires GitHub OAuth and explicit approval/)
+  assert.throws(() => loadConfigFromEnv({ ...base, RAI_DEPLOY_ALLOW_INFERENCE: 'false' }), /Deployed inference requires GitHub OAuth and explicit approval/)
+  assert.throws(() => loadConfigFromEnv({ ...base, RAI_GATEWAY_MAX_OUTPUT_TOKENS: '16' }), /RAI_GATEWAY_MAX_OUTPUT_TOKENS/)
+  assert.throws(() => loadConfigFromEnv({ ...base, RAI_GATEWAY_MAX_OUTPUT_TOKENS: '129' }), /private Ollama deployment configuration/)
   assert.throws(() => loadConfigFromEnv({ ...base, RAI_GATEWAY_ALLOWED_MODELS: `${RAI_150M_MODEL_REF},lmstudio:other` }), /private Ollama deployment configuration/)
   assert.throws(() => loadConfigFromEnv({ ...base, RAI_GATEWAY_ALLOWED_MODELS: '' }), /private Ollama deployment configuration/)
   assert.throws(() => loadConfigFromEnv({ ...base, RAI_GATEWAY_ALLOWED_MODELS: Array.from({ length: 9 }, (_, i) => `ollama:model-${i}:latest`).join(',') }), /private Ollama deployment configuration/)

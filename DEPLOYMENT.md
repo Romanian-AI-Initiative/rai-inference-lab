@@ -144,7 +144,7 @@ All modes share the following:
   required `RAI_RELAY_CLIENT_GID` supplemental group (verified host value `986`).
   It pins `RAI_GATEWAY_PRIVATE_OLLAMA=true`, the explicit approved allowlist
   `ollama:rai-150m-base:latest,ollama:rai-robaselm-125m-q5:latest`, bounded private limits/timeouts,
-  `RAI_GATEWAY_ENABLE_INFERENCE=false`, `RAI_DEPLOY_ALLOW_INFERENCE=false`,
+  `RAI_GATEWAY_ENABLE_INFERENCE=true`, `RAI_DEPLOY_ALLOW_INFERENCE=true`,
   direct provider URLs `off` and recording `false`. See
   [COOLIFY-PRIVATE-SOCKET.md](COOLIFY-PRIVATE-SOCKET.md).
 - The entrypoint additionally refuses a truthy `RAI_GATEWAY_ENABLE_INFERENCE`

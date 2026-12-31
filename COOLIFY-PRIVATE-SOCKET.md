@@ -18,11 +18,11 @@ The application gateway remains **discovery-only** and generation stays disabled
 The previous `compose.ollama-review.yaml` overlay could not be assumed to be loaded by Coolify's Git-based Docker Compose resource. The minimal reviewed settings are therefore declared directly in `/compose.yaml`, which Coolify already deploys:
 
 - `RAI_GATEWAY_PRIVATE_OLLAMA=true`
-- `RAI_GATEWAY_ENABLE_INFERENCE=false` (pinned literal)
-- `RAI_DEPLOY_ALLOW_INFERENCE=false` (pinned literal)
+- `RAI_GATEWAY_ENABLE_INFERENCE=true` (approved LIVE-002 application gate; host relay gate remains separately disabled until approved after redeploy)
+- `RAI_DEPLOY_ALLOW_INFERENCE=true` (approved LIVE-002 application gate)
 - `RAI_GATEWAY_OLLAMA_URL=off` and `RAI_GATEWAY_LMSTUDIO_URL=off`
 - Explicit approved allowlist: `RAI_GATEWAY_ALLOWED_MODELS=ollama:rai-150m-base:latest,ollama:rai-robaselm-125m-q5:latest` (RAI 150M default; RoBaseLM switchable)
-- Bounded private limits/timeouts: max/default output `128`, concurrency `1`, discovery `2500 ms`, first token `60000 ms`, idle `30000 ms`, total `120000 ms`
+- Bounded private limits/timeouts: max/default output `32`, concurrency `1`, discovery `2500 ms`, first token `60000 ms`, idle `30000 ms`, total `120000 ms`
 - Recording remains off: `RAI_GATEWAY_RECORD_RUNS=false`, `RAI_GATEWAY_RECORD_PROMPTS=false`
 - Read-only long-syntax bind mount of `/run/rai-ollama` to `/run/rai-ollama`, with `bind.create_host_path: false`
 - Required interpolation variable `RAI_RELAY_CLIENT_GID` in `group_add`, so rendering fails closed rather than silently using a hard-coded group assumption

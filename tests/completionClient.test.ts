@@ -20,6 +20,7 @@ import {
 } from '../src/lib/gateway.ts'
 import { messages } from '../src/i18n/messages.ts'
 import { errorText } from '../src/i18n/errors.ts'
+import { knownGatewayError } from '../src/lib/gatewayErrors.ts'
 
 function model(overrides: Partial<GatewayModel> = {}): GatewayModel {
   return {
@@ -191,4 +192,15 @@ test('RO/EN completion unavailable messages exist and include the model identifi
     assert.ok(unavailable.includes(DEFAULT_COMPLETION_MODEL_REF))
     assert.ok(t.modelUnavailableHint(DEFAULT_COMPLETION_MODEL_REF).includes(DEFAULT_COMPLETION_MODEL_REF))
   }
+})
+
+test('busy error keeps the stable overloaded identifier with localized model-busy messages', () => {
+  assert.deepEqual(knownGatewayError('overloaded'), {
+    code: 'overloaded',
+    message: 'The model is currently busy. Please try again in a few seconds.',
+  })
+  assert.equal(errorText('The model is currently busy. Please try again in a few seconds.', 'en'),
+    'The model is currently busy. Please try again in a few seconds.')
+  assert.equal(errorText('The model is currently busy. Please try again in a few seconds.', 'ro'),
+    'Modelul este ocupat momentan. Te rugăm să încerci din nou în câteva secunde.')
 })

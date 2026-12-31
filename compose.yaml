@@ -15,10 +15,10 @@
 #   RAI_AUTH_GITHUB_CLIENT_ID, RAI_AUTH_GITHUB_CLIENT_SECRET (GitHub OAuth only)
 #   RAI_BASIC_AUTH_USER/PASSWORD (basic and github-basic modes only)
 #
-# Private host Ollama discovery is mounted read-only from /run/rai-ollama.
-# Generation remains hard-disabled (host relay and application gates) and both
-# direct HTTP provider URLs stay off. Enabling generation requires a separate
-# reviewed deployment and Founder approval.
+# Private host Ollama is accessed only through the read-only /run/rai-ollama socket.
+# Application inference is enabled for authenticated RAI contributors; the host
+# relay generation gate remains disabled until separately approved after deploy.
+# Direct HTTP provider URLs stay off and prompt/result recording stays off.
 
 name: rai-inference-lab
 
@@ -44,17 +44,18 @@ services:
       - RAI_AUTH_GITHUB_ORG=${RAI_AUTH_GITHUB_ORG:-Romanian-AI-Initiative}
       - RAI_AUTH_SESSION_TTL_SECONDS=${RAI_AUTH_SESSION_TTL_SECONDS:-28800}
       - RAI_AUTH_MEMBERSHIP_TTL_SECONDS=${RAI_AUTH_MEMBERSHIP_TTL_SECONDS:-300}
-      # Private host relay discovery only: explicit approved-model allowlist
-      # (RAI 150M Base default first, then RoBaseLM) and bounded limits.
-      # Generation is pinned off here and on the host relay.
+      # Private host relay only: explicit approved-model allowlist (RAI 150M
+      # Base default first, then RoBaseLM). Application inference is approved
+      # for authenticated RAI contributors; the host relay generation gate is
+      # enabled separately only after this redeploy is healthy.
       - RAI_GATEWAY_PRIVATE_OLLAMA=true
-      - RAI_GATEWAY_ENABLE_INFERENCE=false
-      - RAI_DEPLOY_ALLOW_INFERENCE=false
+      - RAI_GATEWAY_ENABLE_INFERENCE=true
+      - RAI_DEPLOY_ALLOW_INFERENCE=true
       - RAI_GATEWAY_OLLAMA_URL=off
       - RAI_GATEWAY_LMSTUDIO_URL=off
       - RAI_GATEWAY_ALLOWED_MODELS=ollama:rai-150m-base:latest,ollama:rai-robaselm-125m-q5:latest
-      - RAI_GATEWAY_MAX_OUTPUT_TOKENS=128
-      - RAI_GATEWAY_DEFAULT_MAX_TOKENS=128
+      - RAI_GATEWAY_MAX_OUTPUT_TOKENS=32
+      - RAI_GATEWAY_DEFAULT_MAX_TOKENS=32
       - RAI_GATEWAY_MAX_CONCURRENT_RUNS=1
       - RAI_GATEWAY_DISCOVERY_TIMEOUT_MS=2500
       - RAI_GATEWAY_FIRST_TOKEN_TIMEOUT_MS=60000

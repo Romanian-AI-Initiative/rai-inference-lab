@@ -1,4 +1,4 @@
-import { MAX_OUTPUT, MAX_PRIVATE_MODELS } from './privateOllamaPolicy.ts'
+import { INITIAL_PRIVATE_MAX_OUTPUT, MAX_OUTPUT, MAX_PRIVATE_MODELS } from './privateOllamaPolicy.ts'
 import { validateLocalHttpUrl, validateLocalOrigin, validatePublicOrigin } from '../src/lib/networkBoundary.ts'
 
 export const GATEWAY_HOST = '127.0.0.1'
@@ -319,6 +319,7 @@ function providerFromEnv(
 
 export function loadConfigFromEnv(env: Record<string, string | undefined> = process.env): GatewayConfig {
   const port = parsePort(env.RAI_GATEWAY_PORT)
+  const privateOllama = parseBoolean(env.RAI_GATEWAY_PRIVATE_OLLAMA, false, 'RAI_GATEWAY_PRIVATE_OLLAMA')
   const providerCandidates = [
     providerFromEnv('ollama', env.RAI_GATEWAY_OLLAMA_URL, DEFAULT_OLLAMA_URL, 'RAI_GATEWAY_OLLAMA_URL'),
     providerFromEnv('lmstudio', env.RAI_GATEWAY_LMSTUDIO_URL, DEFAULT_LMSTUDIO_URL, 'RAI_GATEWAY_LMSTUDIO_URL'),
@@ -327,7 +328,7 @@ export function loadConfigFromEnv(env: Record<string, string | undefined> = proc
   const maxOutputTokens = parseBoundedInteger(
     env.RAI_GATEWAY_MAX_OUTPUT_TOKENS,
     DEFAULT_MAX_OUTPUT_TOKENS,
-    128,
+    privateOllama ? INITIAL_PRIVATE_MAX_OUTPUT : 128,
     DEFAULT_MAX_OUTPUT_TOKENS,
     'RAI_GATEWAY_MAX_OUTPUT_TOKENS',
   )
@@ -390,11 +391,10 @@ export function loadConfigFromEnv(env: Record<string, string | undefined> = proc
     env.RAI_GATEWAY_ALLOWED_ORIGINS?.trim())) {
     throw new Error('Unsafe or incomplete CPU deployment configuration.')
   }
-  const privateOllama = parseBoolean(env.RAI_GATEWAY_PRIVATE_OLLAMA, false, 'RAI_GATEWAY_PRIVATE_OLLAMA')
   const privateAllowedModels = allowedModels !== null && allowedModels.length >= 1 &&
     allowedModels.length <= MAX_PRIVATE_MODELS && allowedModels.every((entry) => entry.startsWith('ollama:'))
   if (privateOllama && (auth === null || auth.githubOrg.toLowerCase() !== DEFAULT_GITHUB_ORG.toLowerCase() ||
-    cpuEnabled || providers.length !== 0 || maxConcurrentRuns !== 1 || maxOutputTokens !== MAX_OUTPUT ||
+    cpuEnabled || providers.length !== 0 || maxConcurrentRuns !== 1 || maxOutputTokens > MAX_OUTPUT ||
     !privateAllowedModels || env.RAI_GATEWAY_ALLOWED_ORIGINS?.trim() ||
     parseBoolean(env.RAI_GATEWAY_REQUIRE_RESIDENT_MODEL, false, 'RAI_GATEWAY_REQUIRE_RESIDENT_MODEL') ||
     parseBoolean(env.RAI_GATEWAY_RECORD_RUNS, false, 'RAI_GATEWAY_RECORD_RUNS') ||

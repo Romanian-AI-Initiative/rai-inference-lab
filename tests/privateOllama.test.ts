@@ -147,7 +147,7 @@ test('relay discovers approved models dynamically with availability, identity an
   assert.deepEqual(models[0], {
     model: RAI_150M_MODEL, label: 'RAI 150M Base — Experimental', available: true, digest: RAI_150M_DIGEST,
     family: 'qwen3', quantisation: 'F16', capabilities: { chat: false, textCompletion: true },
-    contextWindow: 4096, maxContext: 1024, maxOutput: 128, numThread: 2, executable: true, default: true,
+    contextWindow: 4096, maxContext: 1024, maxOutput: 32, numThread: 2, executable: true, default: true,
   })
   assert.equal(models[1].model, MODEL)
   assert.equal(models[1].numThread, null)

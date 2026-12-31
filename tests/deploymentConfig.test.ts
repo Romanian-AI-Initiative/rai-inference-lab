@@ -311,7 +311,7 @@ test('container deployment hardens ingress, networking and inference defaults', 
   assert.match(compose, /RAI_AUTH_GITHUB_ORG=\$\{RAI_AUTH_GITHUB_ORG:-Romanian-AI-Initiative\}/)
   assert.match(compose, /RAI_AUTH_SESSION_TTL_SECONDS=\$\{RAI_AUTH_SESSION_TTL_SECONDS:-28800\}/)
   assert.match(compose, /RAI_AUTH_MEMBERSHIP_TTL_SECONDS=\$\{RAI_AUTH_MEMBERSHIP_TTL_SECONDS:-300\}/)
-  assert.match(compose, /RAI_GATEWAY_ENABLE_INFERENCE=false/)
+  assert.match(compose, /RAI_GATEWAY_ENABLE_INFERENCE=true/)
   assert.match(compose, /RAI_GATEWAY_OLLAMA_URL=off/)
   assert.match(compose, /RAI_GATEWAY_LMSTUDIO_URL=off/)
   assert.match(compose, /RAI_GATEWAY_RECORD_RUNS=false/)

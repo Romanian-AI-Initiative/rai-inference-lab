@@ -5,7 +5,7 @@ const messages: Record<string, string> = {
   invalid_request: 'The gateway rejected the request parameters.',
   payload_too_large: 'The request exceeds the gateway size limit.',
   quota_exceeded: 'Request limit reached. Try again in one minute.',
-  overloaded: 'The gateway is busy.',
+  overloaded: 'The model is currently busy. Please try again in a few seconds.',
   model_not_found: 'The model was not found.',
   model_not_ready: 'The gateway could not confirm model residency.',
   capability_mismatch: 'The selected model does not support this task.',

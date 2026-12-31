@@ -4,7 +4,7 @@
 
 ## Policy and runtime
 
-* Approved models come from the host policy file `/etc/rai-ollama.models.json` (path set by `RAI_RELAY_MODELS_FILE`). Default: `rai-150m-base:latest` — label `RAI 150M Base — Experimental`, qwen3, F16 GGUF, digest `01c3ddc89d83c2df9415b72921e264432b4fe903d3104b080cfe5d388bec8324`, `num_thread=2`, `num_ctx=1024`, `maxOutput=128`. Existing model: `rai-robaselm-125m-q5:latest` — llama, Q5_K_M, digest `cf2e8a114c8a95cb36a621339852d1de3f78dc9679369c195c7f6004d00ac783`. The operator must compare live `/api/tags` records with these pinned values before admission; discovery rechecks the exact row and digest immediately before `/api/generate`. The relay reads `/api/tags` on every discovery request and exposes only policy entries, with name, label, availability and verified capabilities; unapproved installed models never leave the relay. Newly installed approved entries become discoverable without code changes after updating `/etc/rai-ollama.models.json` and the gateway allowlist; `executable:false` entries stay discoverable but generation is denied until authorised. An old conflicting `RAI_OLLAMA_DIGEST` prevents startup; do not configure this variable. Changing approved models requires operator policy review/update and a restricted relay restart, not an app rebuild. The relay never substitutes another model on failure.
+* Approved models come from the host policy file `/etc/rai-ollama.models.json` (path set by `RAI_RELAY_MODELS_FILE`). Default: `rai-150m-base:latest` — label `RAI 150M Base — Experimental`, qwen3, F16 GGUF, digest `01c3ddc89d83c2df9415b72921e264432b4fe903d3104b080cfe5d388bec8324`, `num_thread=2`, `num_ctx=1024`, `maxOutput=32` (initial LIVE-002 ceiling). Existing model: `rai-robaselm-125m-q5:latest` — llama, Q5_K_M, digest `cf2e8a114c8a95cb36a621339852d1de3f78dc9679369c195c7f6004d00ac783`. The operator must compare live `/api/tags` records with these pinned values before admission; discovery rechecks the exact row and digest immediately before `/api/generate`. The relay reads `/api/tags` on every discovery request and exposes only policy entries, with name, label, availability and verified capabilities; unapproved installed models never leave the relay. Newly installed approved entries become discoverable without code changes after updating `/etc/rai-ollama.models.json` and the gateway allowlist; `executable:false` entries stay discoverable but generation is denied until authorised. An old conflicting `RAI_OLLAMA_DIGEST` prevents startup; do not configure this variable. Changing approved models requires operator policy review/update and a restricted relay restart, not an app rebuild. The relay never substitutes another model on failure.
 * The host runs `/usr/bin/node /opt/rai-ollama/relay.mjs` with systemd fd 3. No npm, TS runtime, app sources, npm packages or model files are installed. The standalone ES module uses `node:fs`, `node:http`, `node:net`. Systemd must pass the exact Unix socket and make `/proc/self/net/unix` readable. Launching the command manually without socket activation intentionally fails. Node 18 is upstream end-of-life; compatibility is not patch assurance. Review distro support/security status for the installed package before production authorisation. Do not change global Node as part of this procedure.
 
 ## Local build and evidence
@@ -23,12 +23,12 @@ bash scripts/check-relay.sh rai-ollama-review:local
 Verified development bundle SHA-256:
 
 ```text
-d484dc15645bebd54c116f29351d9c84911125443f4bab790bffc524c934dd25  SHA256SUMS
+9e87fdf3f3cb34d86594affef99733f751ec1d00f16cc7189e16b2025b2b4090  SHA256SUMS
 e2c0e18f56c5fcc4d5c6210819d6557b48686917b84bb9d12f7f6785a79257ba  relay.mjs
 ae8825451c6306f5fc77adbfe4b1a7003e148a0e1fe5730a3435412e0a55be0a  rai-ollama.socket
 6b515bcffc8af79c4a730cf6b5db297dfd8b441ae6402223f2e1f2d0c6b4dfe8  rai-ollama.service
 ac74f1ee7733df975483e6a4dd6b9b8828864c9d6b84539add8020711ccbac3c  rai-ollama.conf
-75276773e0b4ab7806801702cfe7b7895883bcd1a689d052b6aded33365a9383  rai-ollama.models.json
+88b9bf8978c759a00293a38407a382e35095049511459cd495fe5768dcce6f40  rai-ollama.models.json
 ```
 
 Observed locally: Node 24.22.1 development checks, 467/467 Node tests, zero lint warnings/errors, production build and 32/32 browser scenarios. Both base and opt-in Compose render with generation disabled; app image built, health passed, anonymous completion 401. Ubuntu 24.04 Linux amd64 container `/usr/bin/node` v18.19.1 (`18.19.1+dfsg-6ubuntu5`), systemd 255 (`255.4-1ubuntu8.19`). `node --check`, manifest, `systemd-analyze verify` and `systemd-analyze security --offline=yes` passed; exposure 2.9 OK is a static heuristic, not a sandbox guarantee. Network-disabled fixture simulated socket activation, non-root child, zero effective capabilities, no new privileges, no activation/TCP/incorrect digest denial, default discovery only, digest change before POST rejected, raw synthetic stream success and empty relay logs. Two containers using a temporary volume proved non-root UID 10001 EACCES without the socket group and successful discovery with `--group-add` on the read-only side. No live systemd manager, host bind, Coolify or VPS Ollama was exercised.
@@ -53,7 +53,7 @@ test -r /proc/self/net/unix
 for f in SHA256SUMS relay.mjs rai-ollama.service rai-ollama.socket rai-ollama.conf rai-ollama.models.json; do
   test -f "$f" && test ! -L "$f" || exit 1
 done
-printf '%s  SHA256SUMS\n' d484dc15645bebd54c116f29351d9c84911125443f4bab790bffc524c934dd25 | sha256sum -c -
+printf '%s  SHA256SUMS\n' 9e87fdf3f3cb34d86594affef99733f751ec1d00f16cc7189e16b2025b2b4090 | sha256sum -c -
 sha256sum --strict -c SHA256SUMS
 /usr/bin/node --check relay.mjs
 grep -Fx 'RAI_RELAY_ALLOW_GENERATION=false' rai-ollama.conf
