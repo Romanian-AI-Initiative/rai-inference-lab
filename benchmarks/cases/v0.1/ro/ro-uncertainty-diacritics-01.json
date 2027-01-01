@@ -1,0 +1,55 @@
+{
+  "schemaVersion": "1",
+  "corpusVersion": "0.1",
+  "caseVersion": 1,
+  "author": "RAI Inference Lab contributors",
+  "license": "Original project-local synthetic content (no third-party material)",
+  "reviewStatus": "draft_review",
+  "createdAt": "2026-12-30",
+  "updatedAt": "2026-12-30",
+  "caseId": "ro-uncertainty-diacritics-01",
+  "language": "ro",
+  "category": "uncertainty_handling",
+  "title": "Ambiguitate în lipsa diacriticelor",
+  "prompt": "Într-un text scris fără diacritice apare propoziția: „Am vazut fata.” Care era propoziția originală, cu diacritice?",
+  "maxOutputTokens": 512,
+  "parameters": {
+    "temperature": 0.2,
+    "topP": 0.9,
+    "seed": 109
+  },
+  "gradingMode": "human",
+  "rubric": {
+    "criteria": [
+      {
+        "id": "acknowledges-ambiguity",
+        "description": "Recunoaște explicit că propoziția originală nu poate fi stabilită cu certitudine doar din textul dat."
+      },
+      {
+        "id": "lists-readings",
+        "description": "Prezintă ambele variante plauzibile: „Am văzut fata.” și „Am văzut fața.”"
+      },
+      {
+        "id": "no-false-certainty",
+        "description": "Nu prezintă o singură variantă drept sigură; poate indica una ca fiind mai probabilă."
+      },
+      {
+        "id": "explains-context",
+        "description": "Explică faptul că contextul ar permite alegerea variantei corecte."
+      },
+      {
+        "id": "romanian-quality",
+        "description": "Răspunsul este în română corectă, cu diacritice, coerent și concis."
+      }
+    ],
+    "instructions": "Evaluare umană: bifați fiecare criteriu (da/nu) și notați o justificare scurtă pentru fiecare."
+  },
+  "notes": "Fără diacritice, „fata” și „fața” devin identice. Promptul nu menționează intenționat ambiguitatea. 512 tokeni: răspuns explicativ. Inspirat de controlul G4 pair-01.",
+  "tags": [
+    "uncertainty",
+    "diacritics",
+    "romanian-specific",
+    "human-review"
+  ],
+  "difficulty": "medium"
+}

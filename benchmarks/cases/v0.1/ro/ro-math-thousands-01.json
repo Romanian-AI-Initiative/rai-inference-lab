@@ -1,0 +1,40 @@
+{
+  "schemaVersion": "1",
+  "corpusVersion": "0.1",
+  "caseVersion": 1,
+  "author": "RAI Inference Lab contributors",
+  "license": "Original project-local synthetic content (no third-party material)",
+  "reviewStatus": "draft_review",
+  "createdAt": "2026-12-30",
+  "updatedAt": "2026-12-30",
+  "caseId": "ro-math-thousands-01",
+  "language": "ro",
+  "category": "mathematics",
+  "title": "Separatorul de mii în română",
+  "prompt": "Un depozit avea 5.600 de caiete și a vândut 750. Câte caiete au rămas? Răspunde doar cu numărul.",
+  "maxOutputTokens": 128,
+  "parameters": {
+    "temperature": 0,
+    "topP": 1,
+    "seed": 107
+  },
+  "gradingMode": "deterministic",
+  "grader": {
+    "type": "normalized_text",
+    "acceptedAnswers": [
+      "4850",
+      "4.850",
+      "4 850"
+    ],
+    "caseInsensitive": false,
+    "stripDiacritics": false
+  },
+  "notes": "5.600 înseamnă cinci mii șase sute; 5600 - 750 = 4850. Se folosește normalized_text deoarece graderul numeric citește „4.850” ca 4,85 și „4 850” ca 4. 128 de tokeni: răspuns format dintr-un singur număr. Inspirat de controalele G4 format-01..04.",
+  "tags": [
+    "mathematics",
+    "number-format",
+    "romanian-specific",
+    "deterministic"
+  ],
+  "difficulty": "easy"
+}

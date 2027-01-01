@@ -27,9 +27,11 @@ tests/
 
 ## Corpus status (v0.1)
 
-- 12 original, non-sensitive cases: one per category per language.
-- 8 deterministic cases (logic, mathematics, instruction following, factuality in RO and EN) and
-  4 human-reviewed cases (coding in RO/EN and uncertainty handling in RO/EN). Coding cases are
+- 15 original, non-sensitive cases: one per category per language, plus three Romanian-specific
+  cases (thousands separator, diacritics restoration, ambiguity without diacritics) with no
+  English counterpart.
+- 10 deterministic cases (logic, mathematics, instruction following, factuality in RO and EN) and
+  5 human-reviewed cases (coding in RO/EN and uncertainty handling in RO/EN). Coding cases are
   `caseVersion: 2`, `gradingMode: "human"` with rubrics because automatic JavaScript execution
   is disabled.
 - Every case is `reviewStatus: "draft_review"`.

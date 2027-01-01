@@ -1,0 +1,41 @@
+{
+  "schemaVersion": "1",
+  "corpusVersion": "0.1",
+  "caseVersion": 1,
+  "author": "RAI Inference Lab contributors",
+  "license": "Original project-local synthetic content (no third-party material)",
+  "reviewStatus": "draft_review",
+  "createdAt": "2026-12-30",
+  "updatedAt": "2026-12-30",
+  "caseId": "ro-instruction-diacritics-01",
+  "language": "ro",
+  "category": "instruction_following",
+  "title": "Restaurarea diacriticelor",
+  "prompt": "Rescrie propoziția cu diacriticele corecte, fără alt text: Fata a mancat o placinta in padure si i-a multumit bunicii.",
+  "maxOutputTokens": 128,
+  "parameters": {
+    "temperature": 0,
+    "topP": 1,
+    "seed": 108
+  },
+  "gradingMode": "deterministic",
+  "grader": {
+    "type": "normalized_text",
+    "acceptedAnswers": [
+      "Fata a mâncat o plăcintă în pădure și i-a mulțumit bunicii.",
+      "Fata a mâncat o plăcintă în pădure și i-a mulțumit bunicii",
+      "Fata a mâncat o plăcintă în pădure şi i-a mulţumit bunicii.",
+      "Fata a mâncat o plăcintă în pădure şi i-a mulţumit bunicii"
+    ],
+    "caseInsensitive": false,
+    "stripDiacritics": false
+  },
+  "notes": "Acoperă ă, â, î, ș și ț. „Fata” este deja corect; „Fată” sau „Fața” este greșit. Se acceptă lipsa punctului final și formele vechi cu sedilă (ş/ţ), deoarece cazul verifică restaurarea diacriticelor, nu codificarea Unicode. 128 de tokeni: o singură propoziție scurtă.",
+  "tags": [
+    "instruction-following",
+    "diacritics",
+    "romanian-specific",
+    "deterministic"
+  ],
+  "difficulty": "medium"
+}
