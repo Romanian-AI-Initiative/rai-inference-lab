@@ -68,6 +68,27 @@ test('numeric grader accepts within tolerance and rejects wrong or missing answe
   assert.equal((result.evidence as { actual: number }).actual, 75)
 })
 
+test('numeric grader honours explicit locales and rejects malformed groups', () => {
+  const format = (expected: number, numberLocale: 'ro' | 'en') =>
+    syntheticCase({ type: 'numeric', expected, tolerance: 0, numberLocale })
+  const grade = (benchmarkCase: BenchmarkCase, output: string) =>
+    gradeCase(benchmarkCase, { output, technicalStatus: 'completed' }).status
+
+  for (const answer of ['4850', '4.850', '4 850', '4\u00a0850', '4\u202f850']) {
+    assert.equal(grade(format(4850, 'ro'), answer), 'PASS', answer)
+  }
+  assert.equal(grade(format(4.85, 'en'), '4.850'), 'PASS')
+  assert.equal(grade(format(-1570.04, 'ro'), 'Răspuns: -1.570,04.'), 'PASS')
+  assert.equal(grade(format(1570.04, 'en'), '1,570.04'), 'PASS')
+  for (const answer of ['4.85', '4 85', '4,850.00', '4.850 000', '4850,00,00']) {
+    assert.equal(grade(format(4850, 'ro'), answer), 'FAIL', answer)
+  }
+  assert.equal(grade(format(4, 'ro'), '4 85'), 'FAIL')
+  assert.equal(validateBenchmarkCase(format(4850, 'ro')).ok, true)
+  const bad = { ...format(4850, 'ro'), grader: { ...format(4850, 'ro').grader, numberLocale: 'fr' } }
+  assert.equal(validateBenchmarkCase(bad).ok, false)
+})
+
 test('normalized_text grader handles case, whitespace and diacritics', () => {
   const fact = caseById('ro-factuality-canberra-01')
   assert.equal(gradeCase(fact, { output: 'Canberra', technicalStatus: 'completed' }).status, 'PASS')

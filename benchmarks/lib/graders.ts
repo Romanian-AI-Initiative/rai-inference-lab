@@ -42,11 +42,27 @@ export function normaliseText(value: string, options: NormaliseOptions = {}): st
   return result.replace(/\s+/g, ' ').trim()
 }
 
-/** Finds the first numeric token in an answer; supports '.' or ',' as decimal separator. */
-export function extractNumber(value: string): number | null {
-  const match = /[-+]?\d+(?:[.,]\d+)?/.exec(value)
-  if (match === null) return null
-  const parsed = Number(match[0].replace(',', '.'))
+/** Finds the first numeric token using the case's declared convention, if any. */
+export function extractNumber(value: string, locale?: 'ro' | 'en'): number | null {
+  if (locale === undefined) {
+    const match = /[-+]?\d+(?:[.,]\d+)?/.exec(value)
+    if (match === null) return null
+    const parsed = Number(match[0].replace(',', '.'))
+    return Number.isFinite(parsed) ? parsed : null
+  }
+
+  // Read the entire candidate before validating so malformed grouping cannot pass as a prefix.
+  const candidate = /[-+]?\d+(?:[., \u00a0\u202f]\d+)*/.exec(value)?.[0]
+  if (candidate === undefined) return null
+  const format = locale === 'ro'
+    ? /^[-+]?(?:\d+|\d{1,3}([. \u00a0\u202f])\d{3}(?:\1\d{3})*)(?:,\d+)?$/
+    : /^[-+]?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/
+  if (!format.test(candidate)) return null
+
+  const normalised = locale === 'ro'
+    ? candidate.replace(/[. \u00a0\u202f]/g, '').replace(',', '.')
+    : candidate.replace(/,/g, '')
+  const parsed = Number(normalised)
   return Number.isFinite(parsed) ? parsed : null
 }
 
@@ -138,7 +154,7 @@ function gradeDeterministic(grader: GraderSpec, output: string): GradeResult {
           }
     }
     case 'numeric': {
-      const actual = extractNumber(output)
+      const actual = extractNumber(output, grader.numberLocale)
       if (actual === null) {
         return {
           status: 'FAIL',

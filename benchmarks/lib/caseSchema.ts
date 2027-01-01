@@ -38,7 +38,7 @@ export type GraderSpec =
       caseInsensitive?: boolean
       stripDiacritics?: boolean
     }
-  | { type: 'numeric'; expected: number; tolerance: number }
+  | { type: 'numeric'; expected: number; tolerance: number; numberLocale?: 'ro' | 'en' }
   | { type: 'must_include_all'; phrases: string[]; ordered?: boolean; caseInsensitive?: boolean }
   | { type: 'json'; expected: unknown }
 
@@ -175,6 +175,9 @@ function validateGrader(grader: unknown, errors: string[]): void {
       break
     }
     case 'numeric': {
+      if (grader.numberLocale !== undefined && grader.numberLocale !== 'ro' && grader.numberLocale !== 'en') {
+        errors.push('grader.numberLocale must be ro or en when present.')
+      }
       if (typeof grader.expected !== 'number' || !Number.isFinite(grader.expected)) {
         errors.push('grader.expected must be a finite number.')
       }
