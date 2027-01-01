@@ -37,8 +37,11 @@ are rejected: cases contain no measured results, and results are never fabricate
 
 - `exact` — `{ expected, caseSensitive? }`: trimmed exact comparison.
 - `normalized_text` — `{ acceptedAnswers: string[], caseInsensitive?, stripDiacritics? }`.
-- `numeric` — `{ expected: number, tolerance: number >= 0 }`: compares the number found in the
-  answer within tolerance.
+- `numeric` — `{ expected: number, tolerance: number >= 0, numberLocale?: "ro" | "en" }`: compares the number found in the
+  answer within tolerance. The optional locale controls decimal and thousands separators.
+  Romanian accepts a decimal comma and groups of three separated by dots or a consistent
+  space (regular, non-breaking or narrow non-breaking). English accepts a decimal dot
+  and comma grouping. Cases without a locale keep accepting either decimal separator.
 - `must_include_all` — `{ phrases: string[], ordered?, caseInsensitive? }`.
 - `json` — `{ expected }`: parses the answer as JSON (or a fenced JSON block) and deep-compares.
 
