@@ -73,6 +73,8 @@ npm run build
 npm run preview        # http://localhost:4173 (proxies /api to 127.0.0.1:8787)
 ```
 
+See the [local ro-gsm8k pilot](RO-GSM8K-PILOT.md) for a reproducible RAI 150M Base run and offline rescoring.
+
 ## Deployment (prepared, not deployed)
 
 An optional CPU-only Coolify container deployment is documented in [DEPLOYMENT.md](DEPLOYMENT.md): a single non-root container serves the production bundle through nginx with HTTP Basic Auth and forwards `/api` to the loopback-only gateway; HTTPS is terminated by Coolify, and inference and model providers stay disabled by default. Optional per-user GitHub OAuth authentication (restricted to verified `Romanian-AI-Initiative` organisation members) is documented in [AUTHENTICATION.md](AUTHENTICATION.md); Basic Auth remains the default fallback until OAuth is explicitly approved. Local development and preview are unchanged and remain loopback-only.
