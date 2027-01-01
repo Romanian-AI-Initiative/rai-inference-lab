@@ -71,7 +71,7 @@ test('public branding, attribution and licence metadata are consistent', () => {
   )
 
   const licence = readProjectFile('LICENSE')
-  assert.match(licence, /^MIT License\n\nCopyright \(c\) 2026 Andrei Cosma\n/)
+  assert.match(licence, /^MIT License\r?\n\r?\nCopyright \(c\) 2026 Andrei Cosma\r?\n/)
   assert.ok(licence.includes('Permission is hereby granted, free of charge'))
 
   const pkg = JSON.parse(readProjectFile('package.json')) as Record<string, unknown>

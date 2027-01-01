@@ -237,6 +237,8 @@ requested without the second approval gate.
 ## Local verification
 
 ```bash
+npm install
+
 # 1. Static checks
 npm run typecheck
 npm run lint
@@ -245,7 +247,7 @@ npm run build
 npm run test:browser
 
 # 2. Compose and image validation
-export RAI_PUBLIC_ORIGIN=https://rai.example.test
+export RAI_PUBLIC_ORIGIN=https://rai.example.test # use set command if you are on Windows OS
 export RAI_BASIC_AUTH_USER=rai-operator
 export RAI_BASIC_AUTH_PASSWORD="$(openssl rand -base64 24)"
 export RAI_RELAY_CLIENT_GID=986
