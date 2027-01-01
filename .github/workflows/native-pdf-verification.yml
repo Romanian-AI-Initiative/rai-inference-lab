@@ -1,0 +1,33 @@
+name: Native PDF verification
+on:
+  push:
+    branches: [verify/number-locale-native-pdf]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.22.3'
+      - name: Install locked dependencies and PDF text reader
+        run: |
+          npm ci
+          if ! command -v pdftotext; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends poppler-utils
+          fi
+      - name: Run native suite with Chrome and PDF text extraction
+        run: |
+          export RAI_BROWSER_PATH="$(command -v google-chrome)"
+          test -x "$RAI_BROWSER_PATH"
+          "$RAI_BROWSER_PATH" --version
+          pdftotext -v
+          node --version
+          npm test
+      - run: npm run build
