@@ -894,7 +894,7 @@ for (const reason of ['content_filter', 'tool_calls', 'unknown', 'length', 'stop
     }))
     t.after(gateway.close)
     const summary = await runBenchmark({ cases: [requireCase('en-logic-series-01')], model: 'lmstudio:m',
-      executor: createGatewayExecutor(gateway.baseUrl) })
+      executor: createGatewayExecutor(gateway.baseUrl, 'chat') })
     const row = summary.results[0]
     const store = new RunRecordStore(dataDir)
     let records = (await store.readAll()).records

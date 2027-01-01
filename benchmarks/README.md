@@ -83,6 +83,11 @@ answer), `ERROR` (provider/transport failure or cancellation), `NEEDS_REVIEW`.
   `resident === true` (requiring structurally valid, positively matched loaded-instance
   evidence; this cannot prevent provider auto-loading in every runtime) before sending any
   inference request. No automatic retries; Ctrl+C aborts.
+- `--mode` selects how `run` sends prompts. `chat` (used when the flag is omitted) sends each
+  prompt as one user message through `/api/lab/run`. `completion` sends it unchanged through
+  `/api/completion`, without a chat template, and requires the model to advertise
+  `textCompletion` and streaming. Use it for base models, including local ones that the provider
+  also lists as chat-capable. Both modes keep every live-run gate.
 - The runner never loads, unloads or switches models and never fabricates results.
 - The `--gateway` override must be an explicit loopback `http://` base URL with no path, query,
   fragment or credentials, using canonical raw syntax. Gateway health/model checks are

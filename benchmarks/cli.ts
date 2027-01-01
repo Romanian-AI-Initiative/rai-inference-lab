@@ -8,6 +8,7 @@ import {
   runBenchmark,
   verifyGatewayModelForBenchmark,
   type BenchmarkExecutionOutcome,
+  type BenchmarkMode,
   type BenchmarkRunExecutor,
 } from './lib/runner.ts'
 import { loadCorpusDirectory, type BenchmarkCase } from './lib/caseSchema.ts'
@@ -23,6 +24,7 @@ export interface CliArgs {
   corpus: string
   model: string | null
   gateway: string
+  mode: BenchmarkMode
   confirmLive: boolean
   out: string | null
   cases: string[] | null
@@ -32,7 +34,7 @@ const USAGE = `RAI Inference Lab benchmark CLI
 
 Usage:
   node benchmarks/cli.ts plan --model <provider:model> [--corpus <dir>] [--case <id,id>]
-  node benchmarks/cli.ts run  --model <provider:model> [--corpus <dir>] [--gateway <url>] [--case <id,id>] [--out <file>] --confirm-live
+  node benchmarks/cli.ts run  --model <provider:model> [--corpus <dir>] [--mode <chat|completion>] [--gateway <url>] [--case <id,id>] [--out <file>] --confirm-live
 
 plan  Dry-run only: validates the corpus and prints the effective parameters.
       It sends NO inference and makes no network calls.
@@ -40,7 +42,9 @@ run   Live execution is refused unless BOTH RAI_BENCHMARK_ALLOW_LIVE=true is set
       environment AND --confirm-live is passed. Live execution also requires the gateway to
       report inferenceEnabled=true; the gateway's residency rules remain enforced.
 
-Defaults: --corpus benchmarks/cases/v0.1 --gateway http://127.0.0.1:8787
+Defaults: --corpus benchmarks/cases/v0.1 --gateway http://127.0.0.1:8787 --mode chat
+--mode affects run only. chat sends each prompt as one user message (/api/lab/run);
+completion sends it unchanged, without a chat template (/api/completion), for base models.
 --gateway must be an explicit loopback http:// base URL with no path, query, fragment or
 credentials. Gateway redirects are rejected and never followed.
 
@@ -52,6 +56,7 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
     corpus: 'benchmarks/cases/v0.1',
     model: null,
     gateway: 'http://127.0.0.1:8787',
+    mode: 'chat',
     confirmLive: false,
     out: null,
     cases: null,
@@ -78,6 +83,12 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
       args.model = next()
     } else if (arg === '--gateway') {
       args.gateway = next()
+    } else if (arg === '--mode') {
+      const mode = next()
+      if (mode !== 'chat' && mode !== 'completion') {
+        throw new Error('--mode must be chat or completion.')
+      }
+      args.mode = mode
     } else if (arg === '--out') {
       args.out = next()
     } else if (arg === '--case') {
@@ -102,15 +113,20 @@ export function filterCases(cases: readonly BenchmarkCase[], ids: readonly strin
 }
 
 /**
- * Live executor backed by the local gateway SSE contract (/api/lab/run).
+ * Live executor backed by the local gateway SSE contract: /api/lab/run for chat
+ * or /api/completion for raw text completion.
  * It never calls provider load/unload endpoints and never retries.
  */
-export function createGatewayExecutor(gatewayUrl: string): BenchmarkRunExecutor {
+export function createGatewayExecutor(
+  gatewayUrl: string,
+  mode: BenchmarkMode,
+): BenchmarkRunExecutor {
   const validated = validateGatewayBaseUrl(gatewayUrl)
   if (!validated.ok) {
     throw new Error(`Invalid gateway URL: ${validated.reason}`)
   }
   const base = validated.baseUrl
+  const completionMode = mode === 'completion'
   return {
     async execute(request, signal): Promise<BenchmarkExecutionOutcome> {
       const startedAt = new Date().toISOString()
@@ -124,17 +140,32 @@ export function createGatewayExecutor(gatewayUrl: string): BenchmarkRunExecutor 
         model: string | null
       } = { runId: null, done: null, errorCode: null, provider: null, model: null }
       const outcome = await streamInferenceRun(
-        `${base}/api/lab/run`,
-        {
-          model: request.model,
-          prompt: request.case.prompt,
-          params: request.params,
-        },
+        completionMode ? `${base}/api/completion` : `${base}/api/lab/run`,
+        completionMode
+          ? {
+              model: request.model,
+              prompt: request.case.prompt,
+              parameters: {
+                max_new_tokens: request.params.maxTokens,
+                temperature: request.params.temperature,
+                top_p: request.params.topP,
+                ...(request.params.seed !== undefined ? { seed: request.params.seed } : {}),
+              },
+            }
+          : {
+              model: request.model,
+              prompt: request.case.prompt,
+              params: request.params,
+            },
         {
           onStart: (start) => {
             state.runId = start.runId
             state.provider = start.provider
             state.model = start.model
+ // Fail closed if the gateway did not run this as a raw completion.
+            if (completionMode && start.kind !== 'completion') {
+              state.errorCode = 'malformed_response'
+            }
           },
           onDelta: (text) => {
             output += text
@@ -229,16 +260,17 @@ async function main(): Promise<void> {
   process.on('SIGTERM', () => controller.abort())
   try {
     const verified = await verifyGatewayModelForBenchmark(
-      { gatewayUrl: args.gateway, model: args.model },
+      { gatewayUrl: args.gateway, model: args.model, mode: args.mode },
       AbortSignal.timeout(5000),
     )
-    const executor = createGatewayExecutor(args.gateway)
+    const executor = createGatewayExecutor(args.gateway, args.mode)
     const summary = await runBenchmark({
       cases,
       model: args.model,
       executor,
       signal: controller.signal,
       configuration: {
+        ...(args.mode === 'completion' ? { mode: args.mode } : {}),
         gatewayUrl: args.gateway,
         gateway: verified.health,
         gatewayModel: verified.model,

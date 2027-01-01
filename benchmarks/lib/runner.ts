@@ -767,9 +767,13 @@ export async function runBenchmark(options: RunBenchmarkOptions): Promise<Benchm
   }
 }
 
+/** chat uses /api/lab/run; completion sends the raw prompt to /api/completion. */
+export type BenchmarkMode = 'chat' | 'completion'
+
 export interface GatewayBenchmarkOptions {
   gatewayUrl: string
   model: string
+  mode: BenchmarkMode
 }
 
 export interface GatewayHealthSnapshot {
@@ -783,7 +787,9 @@ export interface GatewayModelSnapshot {
   provider: string
   availability: string
   resident?: boolean | null
-  capabilities?: { chat?: boolean; streaming?: boolean }
+ /** Completion mode only: provider-reported revision, null when not reported. */
+  revision?: string | null
+  capabilities?: { chat?: boolean; textCompletion?: boolean; streaming?: boolean }
 }
 
 /** Read-only GET against the local gateway (loopback only, redirects rejected). */
@@ -850,7 +856,14 @@ export async function verifyGatewayModelForBenchmark(
     throw new Error(`Model ${options.model} is not discovered by the gateway.`)
   }
   const capabilities = isRecord(match.capabilities) ? match.capabilities : {}
-  if (capabilities.chat === false || capabilities.streaming === false) {
+  const completionMode = options.mode === 'completion'
+  if (completionMode) {
+    if (capabilities.textCompletion !== true || capabilities.streaming !== true) {
+      throw new Error(
+        `Model ${options.model} does not advertise text-completion + streaming capabilities.`,
+      )
+    }
+  } else if (capabilities.chat === false || capabilities.streaming === false) {
     throw new Error(`Model ${options.model} does not advertise chat + streaming capabilities.`)
   }
   const requireResident = healthPayload.requireResidentModel === true
@@ -877,8 +890,12 @@ export async function verifyGatewayModelForBenchmark(
       provider: String(match.provider ?? ''),
       availability: String(match.availability ?? 'unknown'),
       resident: typeof match.resident === 'boolean' ? match.resident : null,
+      ...(completionMode
+        ? { revision: typeof match.revision === 'string' ? match.revision : null }
+        : {}),
       capabilities: {
         chat: capabilities.chat !== false,
+        ...(completionMode ? { textCompletion: true } : {}),
         streaming: capabilities.streaming !== false,
       },
     },

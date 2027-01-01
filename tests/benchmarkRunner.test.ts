@@ -2,10 +2,10 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
-import { createGatewayExecutor } from '../benchmarks/cli.ts'
+import { createGatewayExecutor, parseCliArgs } from '../benchmarks/cli.ts'
 import { loadCorpusDirectory, type BenchmarkCase } from '../benchmarks/lib/caseSchema.ts'
 import {
   buildPlan,
@@ -295,7 +295,7 @@ test('verifyGatewayModelForBenchmark fails closed and uses read-only GETs only',
     sendJsonMock(res, 404, { error: 'not found' })
   })
   t.after(() => server.close())
-  const options = { gatewayUrl: server.baseUrl, model: 'lmstudio:m' }
+  const options = { gatewayUrl: server.baseUrl, model: 'lmstudio:m', mode: 'chat' as const }
 
   state = 'disabled'
   await assert.rejects(verifyGatewayModelForBenchmark(options), /inference disabled/)
@@ -362,10 +362,10 @@ test('Benchmark gateway boundary rejects non-loopback overrides before any fetch
       'http://127.0.0.1:8787#frag',
     ]) {
       await assert.rejects(
-        verifyGatewayModelForBenchmark({ gatewayUrl, model: 'lmstudio:m' }),
+        verifyGatewayModelForBenchmark({ gatewayUrl, model: 'lmstudio:m', mode: 'chat' }),
         /Invalid gateway URL/,
       )
-      assert.throws(() => createGatewayExecutor(gatewayUrl), /Invalid gateway URL/)
+      assert.throws(() => createGatewayExecutor(gatewayUrl, 'chat'), /Invalid gateway URL/)
     }
     assert.equal(fetchCalls, 0)
   } finally {
@@ -386,7 +386,7 @@ test('Redirecting loopback gateway fails verification and the redirect target is
   })
   t.after(() => redirector.close())
   await assert.rejects(
-    verifyGatewayModelForBenchmark({ gatewayUrl: redirector.baseUrl, model: 'lmstudio:m' }),
+    verifyGatewayModelForBenchmark({ gatewayUrl: redirector.baseUrl, model: 'lmstudio:m', mode: 'chat' }),
     /Redirects are not permitted/,
   )
   assert.deepEqual(targetRequests, [])
@@ -609,11 +609,240 @@ test('Astra benchmark executor never reflects gateway messages or arbitrary erro
         res.end(sse ? `event: error\ndata: ${body}\n\n` : body)
       })
       t.after(server.close)
-      const summary = await runBenchmark({ cases: [threeCases[0]], model: 'ollama:mock', executor: createGatewayExecutor(server.baseUrl) })
+      const summary = await runBenchmark({ cases: [threeCases[0]], model: 'ollama:mock', executor: createGatewayExecutor(server.baseUrl, 'chat') })
       assert.equal(summary.status, 'failed')
       assert.equal(summary.results[0].status, 'ERROR')
       if (code !== marker) assert.equal(summary.results[0].errorCode, code)
       assert.equal(JSON.stringify(summary).includes(marker), false)
     }
+  }
+})
+
+// ------------------------------ run modes ------------------------------
+
+interface RecordedRequest {
+  path: string
+  body: Record<string, unknown>
+}
+
+/** Gateway stand-in: records run requests and answers with a complete stream. */
+async function startModeGateway(
+  options: { capabilities?: Record<string, unknown>; revision?: string; kind?: string } = {},
+) {
+  const requests: RecordedRequest[] = []
+  const server = await startMockServer((req, res, body) => {
+    const path = req.url ?? ''
+    if (path === '/api/health') {
+      sendJsonMock(res, 200, { inferenceEnabled: true, requireResidentModel: false })
+      return
+    }
+    if (path === '/api/models') {
+      sendJsonMock(res, 200, {
+        models: [
+          {
+            id: 'ollama:base',
+            provider: 'ollama',
+            availability: 'listed',
+            resident: null,
+            ...(options.revision !== undefined ? { revision: options.revision } : {}),
+            capabilities: options.capabilities ?? { chat: true, textCompletion: true, streaming: true },
+          },
+        ],
+      })
+      return
+    }
+    requests.push({ path, body: JSON.parse(body) as Record<string, unknown> })
+    const kind = options.kind ?? (path === '/api/completion' ? 'completion' : 'lab')
+    const frames: Array<[string, unknown]> = [
+      ['start', { runId: 'run-1', kind, provider: 'ollama', model: 'ollama:base', revision: null }],
+      ['delta', { text: '42' }],
+      ['done', { finishReason: 'stop', truncated: false, outcome: 'final-answer' }],
+    ]
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+    res.end(frames.map(([event, data]) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`).join(''))
+  })
+  return { ...server, requests }
+}
+
+const logicCase = threeCases.find((entry) => entry.caseId === 'ro-logic-series-01')!
+
+/** Runs the real CLI without blocking the in-process gateway stand-in. */
+async function runCli(
+  gatewayUrl: string,
+  extra: readonly string[],
+): Promise<{ status: number | null; stdout: string; stderr: string }> {
+  const child = spawn(
+    process.execPath,
+    [cliPath, 'run', '--model', 'ollama:base', '--corpus', corpusDir, '--gateway', gatewayUrl,
+      '--case', logicCase.caseId, '--confirm-live', ...extra],
+    { env: { ...process.env, RAI_BENCHMARK_ALLOW_LIVE: 'true' }, timeout: 15000 },
+  )
+  let stdout = ''
+  let stderr = ''
+  child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
+    stdout += chunk
+  })
+  child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
+    stderr += chunk
+  })
+  const status = await new Promise<number | null>((resolve, reject) => {
+    child.on('error', reject)
+    child.on('close', resolve)
+  })
+  return { status, stdout, stderr }
+}
+
+test('--mode is optional, falls back to chat and rejects unknown values', () => {
+  assert.equal(parseCliArgs(['run', '--model', 'ollama:base']).mode, 'chat')
+  assert.equal(parseCliArgs(['run', '--mode', 'chat']).mode, 'chat')
+  assert.equal(parseCliArgs(['run', '--mode', 'completion']).mode, 'completion')
+  assert.throws(() => parseCliArgs(['run', '--mode', 'auto']), /--mode must be chat or completion/)
+  assert.throws(() => parseCliArgs(['run', '--mode']), /Missing value for --mode/)
+})
+
+test('CLI runs without --mode keep the chat request and saved configuration unchanged', async (t) => {
+  const gateway = await startModeGateway({ revision: 'rev-1' })
+  t.after(() => gateway.close())
+  const expectedRequest = {
+    path: '/api/lab/run',
+    body: {
+      model: 'ollama:base',
+      prompt: logicCase.prompt,
+      params: {
+        temperature: logicCase.parameters.temperature,
+        topP: logicCase.parameters.topP,
+        maxTokens: logicCase.maxOutputTokens,
+        ...(logicCase.parameters.seed !== undefined ? { seed: logicCase.parameters.seed } : {}),
+      },
+    },
+  }
+  for (const extra of [[], ['--mode', 'chat']]) {
+    gateway.requests.length = 0
+    const run = await runCli(gateway.baseUrl, extra)
+    assert.equal(run.status, 0, run.stderr)
+    assert.deepEqual(gateway.requests, [expectedRequest])
+    const summary = JSON.parse(run.stdout) as {
+      configuration: Record<string, unknown>
+      results: Array<{ status: string }>
+    }
+    assert.equal(summary.results[0].status, 'PASS')
+    assert.deepEqual(summary.configuration, {
+      gatewayUrl: gateway.baseUrl,
+      gateway: { inferenceEnabled: true, requireResidentModel: false },
+      gatewayModel: {
+        id: 'ollama:base',
+        provider: 'ollama',
+        availability: 'listed',
+        resident: null,
+        capabilities: { chat: true, streaming: true },
+      },
+      corpusDirectory: corpusDir,
+      cliVersion: 'benchmark-cli-v1',
+    })
+  }
+})
+
+test('CLI completion mode uses /api/completion and records mode and revision', async (t) => {
+  for (const revision of ['rev-1', undefined]) {
+    const gateway = await startModeGateway({
+      capabilities: { chat: false, textCompletion: true, streaming: true },
+      revision,
+    })
+    t.after(() => gateway.close())
+    const run = await runCli(gateway.baseUrl, ['--mode', 'completion'])
+    assert.equal(run.status, 0, run.stderr)
+    assert.deepEqual(gateway.requests.map((entry) => entry.path), ['/api/completion'])
+    const summary = JSON.parse(run.stdout) as {
+      configuration: { mode?: string; gatewayModel: { revision?: string | null } }
+      results: Array<{ status: string }>
+    }
+    assert.equal(summary.results[0].status, 'PASS')
+    assert.equal(summary.configuration.mode, 'completion')
+    assert.equal(summary.configuration.gatewayModel.revision, revision ?? null)
+  }
+})
+
+test('completion executor preserves prompt whitespace and sends only documented fields', async (t) => {
+  const gateway = await startModeGateway()
+  t.after(() => gateway.close())
+  const executor = createGatewayExecutor(gateway.baseUrl, 'completion')
+  const prompt = '  \nÎntrebare: Cât fac 3 + 4?\nRăspuns: '
+  const params = { temperature: 0, topP: 1, maxTokens: 256 }
+  for (const seed of [7, undefined]) {
+    const outcome = await executor.execute(
+      {
+        case: { ...logicCase, prompt },
+        model: 'ollama:base',
+        params: seed === undefined ? params : { ...params, seed },
+      },
+      new AbortController().signal,
+    )
+    assert.equal(outcome.technicalStatus, 'completed')
+    assert.deepEqual(gateway.requests.pop(), {
+      path: '/api/completion',
+      body: {
+        model: 'ollama:base',
+        prompt,
+        parameters: {
+          max_new_tokens: 256,
+          temperature: 0,
+          top_p: 1,
+          ...(seed === undefined ? {} : { seed }),
+        },
+      },
+    })
+  }
+})
+
+test('completion executor fails closed when the stream is not a completion run', async (t) => {
+  const gateway = await startModeGateway({ kind: 'lab' })
+  t.after(() => gateway.close())
+  const summary = await runBenchmark({
+    cases: [logicCase],
+    model: 'ollama:base',
+    executor: createGatewayExecutor(gateway.baseUrl, 'completion'),
+  })
+  assert.equal(summary.results[0].status, 'ERROR')
+  assert.equal(summary.results[0].errorCode, 'malformed_response')
+})
+
+test('each mode checks its own capability before any run request', async (t) => {
+  const check = async (capabilities: Record<string, unknown>, mode: 'chat' | 'completion') => {
+    const gateway = await startModeGateway({ capabilities })
+    t.after(() => gateway.close())
+    try {
+      return await verifyGatewayModelForBenchmark({ gatewayUrl: gateway.baseUrl, model: 'ollama:base', mode })
+    } finally {
+      assert.deepEqual(gateway.requests, [])
+    }
+  }
+  const baseOnly = { chat: false, textCompletion: true, streaming: true }
+  await assert.rejects(check(baseOnly, 'chat'), /chat \+ streaming/)
+  assert.equal((await check(baseOnly, 'completion')).model.capabilities?.textCompletion, true)
+  for (const capabilities of [
+    { chat: true, textCompletion: false, streaming: true },
+    { chat: true, streaming: true },
+    { textCompletion: true, streaming: false },
+    { textCompletion: true },
+  ]) {
+    await assert.rejects(check(capabilities, 'completion'), /text-completion \+ streaming/)
+  }
+})
+
+test('completion mode is still refused without double approval', () => {
+  const env = { ...process.env }
+  delete env.RAI_BENCHMARK_ALLOW_LIVE
+  const args = [cliPath, 'run', '--mode', 'completion', '--model', 'ollama:base', '--corpus', corpusDir]
+  for (const [extra, runEnv] of [
+    [['--confirm-live'], env],
+    [[], { ...env, RAI_BENCHMARK_ALLOW_LIVE: 'true' }],
+  ] as const) {
+    const refused = spawnSync(process.execPath, [...args, ...extra], {
+      env: runEnv,
+      encoding: 'utf8',
+      timeout: 15000,
+    })
+    assert.equal(refused.status, 2)
+    assert.match(refused.stderr, /Refusing to start a live benchmark/)
   }
 })

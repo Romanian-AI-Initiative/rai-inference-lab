@@ -234,7 +234,7 @@ test('Failed streaming, redirect and provider error responses close held-open co
   })
   t.after(() => gateway.close())
   await assert.rejects(
-    verifyGatewayModelForBenchmark({ gatewayUrl: gateway.baseUrl, model: 'ollama:m' }),
+    verifyGatewayModelForBenchmark({ gatewayUrl: gateway.baseUrl, model: 'ollama:m', mode: 'chat' }),
     /Gateway returned HTTP 500/,
   )
   assert.equal(await waitUntil(() => gatewayClosed >= 1), true, 'benchmark verification error body should be cancelled')
