@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
-import { MODEL_REF, RAI_150M_MODEL_REF } from '../server/privateOllamaPolicy.ts'
+import { APPROVED_MODEL_REFS } from '../server/privateOllamaPolicy.ts'
 import { loadConfigFromEnv } from '../server/config.ts'
 
 function readRepoFile(relative: string): string {
@@ -25,7 +25,8 @@ test('production compose enables approved private inference for authenticated co
   assert.equal(env.RAI_DEPLOY_ALLOW_INFERENCE, 'true')
   assert.equal(env.RAI_GATEWAY_OLLAMA_URL, 'off')
   assert.equal(env.RAI_GATEWAY_LMSTUDIO_URL, 'off')
-  assert.equal(env.RAI_GATEWAY_ALLOWED_MODELS, `${RAI_150M_MODEL_REF},${MODEL_REF}`)
+  assert.equal(env.RAI_GATEWAY_ALLOWED_MODELS, APPROVED_MODEL_REFS.join(','))
+  assert.equal(APPROVED_MODEL_REFS.length, 5)
   assert.equal(env.RAI_GATEWAY_MAX_OUTPUT_TOKENS, '1024')
   assert.equal(env.RAI_GATEWAY_DEFAULT_MAX_TOKENS, '128')
   assert.equal(env.RAI_GATEWAY_MAX_CONCURRENT_RUNS, '1')
@@ -79,7 +80,7 @@ test('production compose environment satisfies approved private inference config
   assert.equal(config.privateOllama, true)
   assert.equal(config.inferenceEnabled, true)
   assert.equal(config.requireResidentModel, false)
-  assert.deepEqual(config.allowedModels, [RAI_150M_MODEL_REF, MODEL_REF])
+  assert.deepEqual(config.allowedModels, [...APPROVED_MODEL_REFS])
   assert.equal(config.maxOutputTokens, 1024)
   assert.equal(config.defaultMaxTokens, 128)
   assert.equal(config.maxConcurrentRuns, 1)
@@ -91,7 +92,7 @@ test('production compose environment satisfies approved private inference config
   assert.throws(() => loadConfigFromEnv({ ...base, RAI_DEPLOY_ALLOW_INFERENCE: 'false' }), /Deployed inference requires GitHub OAuth and explicit approval/)
   assert.throws(() => loadConfigFromEnv({ ...base, RAI_GATEWAY_MAX_OUTPUT_TOKENS: '16' }), /RAI_GATEWAY_MAX_OUTPUT_TOKENS/)
   assert.throws(() => loadConfigFromEnv({ ...base, RAI_GATEWAY_MAX_OUTPUT_TOKENS: '1025' }), /private Ollama deployment configuration/)
-  assert.throws(() => loadConfigFromEnv({ ...base, RAI_GATEWAY_ALLOWED_MODELS: `${RAI_150M_MODEL_REF},lmstudio:other` }), /private Ollama deployment configuration/)
+  assert.throws(() => loadConfigFromEnv({ ...base, RAI_GATEWAY_ALLOWED_MODELS: `${APPROVED_MODEL_REFS[0]},lmstudio:other` }), /private Ollama deployment configuration/)
   assert.throws(() => loadConfigFromEnv({ ...base, RAI_GATEWAY_ALLOWED_MODELS: '' }), /private Ollama deployment configuration/)
   assert.throws(() => loadConfigFromEnv({ ...base, RAI_GATEWAY_ALLOWED_MODELS: Array.from({ length: 9 }, (_, i) => `ollama:model-${i}:latest`).join(',') }), /private Ollama deployment configuration/)
   assert.throws(() => loadConfigFromEnv({ ...base, RAI_GATEWAY_OLLAMA_URL: 'http://127.0.0.1:11434' }), /private Ollama deployment configuration/)

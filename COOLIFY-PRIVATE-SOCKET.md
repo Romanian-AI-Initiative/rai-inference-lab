@@ -6,9 +6,12 @@ This document covers the minimal production Compose integration for the already 
 
 - Socket: `/run/rai-ollama/relay.sock`
 - Dedicated relay client group: `rai-ollama-client`, GID `986`
-- Approved models (host policy `/etc/rai-ollama.models.json`):
+- Approved models (host policy `/etc/rai-ollama.models.json`; five-model candidate at `/root/rai-ollama.models.candidate.json`):
   - default `rai-150m-base:latest` — `RAI 150M Base — Experimental`, GGUF F16, digest `01c3ddc89d83c2df9415b72921e264432b4fe903d3104b080cfe5d388bec8324`, `num_thread=2`
   - `rai-robaselm-125m-q5:latest` — `RoBaseLM 125M Q5`, llama Q5_K_M, digest `cf2e8a114c8a95cb36a621339852d1de3f78dc9679369c195c7f6004d00ac783`
+  - `rai-robaselm-125m-f16:latest` — `RoBaseLM 125M F16`, llama F16, digest `b21df6bad712cb109dcd24c2d710915d9811bda355a5d2bdf192aa933bf8867e`
+  - `rai-robaselm-260m-q5:latest` — `RoBaseLM 260M Q5`, llama Q5_K_M, digest `13c4b5a9e856ae768b335c42a2adc415767580d5d08f8e3f08f83fa8c1ec09b2`
+  - `rai-robaselm-260m-f16:latest` — `RoBaseLM 260M F16`, llama F16, digest `b47296ee160c37453d37531633c5d6039c217064fb5e75b2b2fb42171f8922b8`
 - Host generation: disabled (`RAI_RELAY_ALLOW_GENERATION=false`)
 
 The application gateway remains **discovery-only** and generation stays disabled on both sides.
@@ -21,7 +24,7 @@ The previous `compose.ollama-review.yaml` overlay could not be assumed to be loa
 - `RAI_GATEWAY_ENABLE_INFERENCE=true` (approved LIVE-002 application gate; host relay gate remains separately disabled until approved after redeploy)
 - `RAI_DEPLOY_ALLOW_INFERENCE=true` (approved LIVE-002 application gate)
 - `RAI_GATEWAY_OLLAMA_URL=off` and `RAI_GATEWAY_LMSTUDIO_URL=off`
-- Explicit approved allowlist: `RAI_GATEWAY_ALLOWED_MODELS=ollama:rai-150m-base:latest,ollama:rai-robaselm-125m-q5:latest` (RAI 150M default; RoBaseLM switchable)
+- Explicit approved allowlist: `RAI_GATEWAY_ALLOWED_MODELS=ollama:rai-150m-base:latest,ollama:rai-robaselm-125m-q5:latest,ollama:rai-robaselm-125m-f16:latest,ollama:rai-robaselm-260m-q5:latest,ollama:rai-robaselm-260m-f16:latest` (RAI 150M default; RoBaseLM switchable)
 - Bounded private limits/timeouts: max/default output `1024`/`128`, context `4096`, concurrency `1`, discovery `2500 ms`, first token `60000 ms`, idle `30000 ms`, total `120000 ms`
 - Recording remains off: `RAI_GATEWAY_RECORD_RUNS=false`, `RAI_GATEWAY_RECORD_PROMPTS=false`
 - Read-only long-syntax bind mount of `/run/rai-ollama` to `/run/rai-ollama`, with `bind.create_host_path: false`
