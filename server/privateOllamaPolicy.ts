@@ -13,6 +13,18 @@ export const MODEL_REF = `ollama:${MODEL}`
 export const RAI_150M_MODEL = 'rai-150m-base:latest'
 export const RAI_150M_DIGEST = '01c3ddc89d83c2df9415b72921e264432b4fe903d3104b080cfe5d388bec8324'
 export const RAI_150M_MODEL_REF = `ollama:${RAI_150M_MODEL}`
+export const ROBASELM_125M_F16_MODEL = 'rai-robaselm-125m-f16:latest'
+export const ROBASELM_125M_F16_DIGEST = 'b21df6bad712cb109dcd24c2d710915d9811bda355a5d2bdf192aa933bf8867e'
+export const ROBASELM_125M_F16_MODEL_REF = `ollama:${ROBASELM_125M_F16_MODEL}`
+export const ROBASELM_260M_Q5_MODEL = 'rai-robaselm-260m-q5:latest'
+export const ROBASELM_260M_Q5_DIGEST = '13c4b5a9e856ae768b335c42a2adc415767580d5d08f8e3f08f83fa8c1ec09b2'
+export const ROBASELM_260M_Q5_MODEL_REF = `ollama:${ROBASELM_260M_Q5_MODEL}`
+export const ROBASELM_260M_F16_MODEL = 'rai-robaselm-260m-f16:latest'
+export const ROBASELM_260M_F16_DIGEST = 'b47296ee160c37453d37531633c5d6039c217064fb5e75b2b2fb42171f8922b8'
+export const ROBASELM_260M_F16_MODEL_REF = `ollama:${ROBASELM_260M_F16_MODEL}`
+export const APPROVED_MODEL_REFS = [
+  RAI_150M_MODEL_REF, MODEL_REF, ROBASELM_125M_F16_MODEL_REF, ROBASELM_260M_Q5_MODEL_REF, ROBASELM_260M_F16_MODEL_REF,
+] as const
 export const DEFAULT_PRIVATE_MODEL_REF = RAI_150M_MODEL_REF
 export const SOCKET = '/run/rai-ollama/relay.sock'
 export const PRIVATE_MODELS_FILE = '/etc/rai-ollama.models.json'
@@ -95,6 +107,48 @@ export const PRIVATE_MODEL_POLICIES: readonly PrivateModelPolicy[] = [
     family: 'llama',
     quantisation: 'Q5_K_M',
     label: 'RoBaseLM 125M Q5',
+    capabilities: { chat: false, textCompletion: true },
+    contextWindow: 4096,
+    maxContext: CONTEXT,
+    maxOutput: MAX_OUTPUT,
+    numThread: 2,
+    executable: true,
+    default: false,
+  },
+  {
+    model: ROBASELM_125M_F16_MODEL,
+    digest: ROBASELM_125M_F16_DIGEST,
+    family: 'llama',
+    quantisation: 'F16',
+    label: 'RoBaseLM 125M F16',
+    capabilities: { chat: false, textCompletion: true },
+    contextWindow: 4096,
+    maxContext: CONTEXT,
+    maxOutput: MAX_OUTPUT,
+    numThread: 2,
+    executable: true,
+    default: false,
+  },
+  {
+    model: ROBASELM_260M_Q5_MODEL,
+    digest: ROBASELM_260M_Q5_DIGEST,
+    family: 'llama',
+    quantisation: 'Q5_K_M',
+    label: 'RoBaseLM 260M Q5',
+    capabilities: { chat: false, textCompletion: true },
+    contextWindow: 4096,
+    maxContext: CONTEXT,
+    maxOutput: MAX_OUTPUT,
+    numThread: 2,
+    executable: true,
+    default: false,
+  },
+  {
+    model: ROBASELM_260M_F16_MODEL,
+    digest: ROBASELM_260M_F16_DIGEST,
+    family: 'llama',
+    quantisation: 'F16',
+    label: 'RoBaseLM 260M F16',
     capabilities: { chat: false, textCompletion: true },
     contextWindow: 4096,
     maxContext: CONTEXT,
