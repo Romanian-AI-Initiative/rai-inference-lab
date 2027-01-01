@@ -5,8 +5,10 @@ import { createServer, createConnection } from 'node:net'
 import { randomUUID } from 'node:crypto'
 import { createRelay } from '../deploy/ollama-relay.ts'
 import {
-  DEFAULT_PRIVATE_MODEL_REF, MODEL, MODEL_DIGEST, MODEL_REF, PRIVATE_MODEL_POLICIES,
+  APPROVED_MODEL_REFS, DEFAULT_PRIVATE_MODEL_REF, MODEL, MODEL_DIGEST, MODEL_REF, PRIVATE_MODEL_POLICIES,
   RAI_150M_DIGEST, RAI_150M_MODEL, RAI_150M_MODEL_REF,
+  ROBASELM_125M_F16_DIGEST, ROBASELM_125M_F16_MODEL, ROBASELM_260M_F16_DIGEST, ROBASELM_260M_F16_MODEL,
+  ROBASELM_260M_Q5_DIGEST, ROBASELM_260M_Q5_MODEL,
   parsePrivateModelsJson, type PrivateModelPolicy,
 } from '../server/privateOllamaPolicy.ts'
 import { MemberQuota } from '../server/memberQuota.ts'
@@ -31,7 +33,7 @@ const env = {
   RAI_GATEWAY_PRIVATE_OLLAMA: 'true', RAI_GATEWAY_PUBLIC_ORIGIN: 'https://rai.example.com', RAI_AUTH_MODE: 'github',
   RAI_AUTH_GITHUB_CLIENT_ID: 'mock', RAI_AUTH_GITHUB_CLIENT_SECRET: 'test-only-no-key-123',
   RAI_GATEWAY_OLLAMA_URL: 'off', RAI_GATEWAY_LMSTUDIO_URL: 'off', RAI_GATEWAY_MAX_OUTPUT_TOKENS: '128',
-  RAI_GATEWAY_ALLOWED_MODELS: `${RAI_150M_MODEL_REF},${MODEL_REF}`,
+  RAI_GATEWAY_ALLOWED_MODELS: APPROVED_MODEL_REFS.join(','),
   RAI_GATEWAY_FIRST_TOKEN_TIMEOUT_MS: '60000', RAI_GATEWAY_TOTAL_TIMEOUT_MS: '120000',
 }
 const raiBody = { model: RAI_150M_MODEL, prompt: 'prefix', params: { temperature: 0.7, topP: 0.9, maxTokens: 8 } }
@@ -50,7 +52,7 @@ test('private configuration allows an explicit Ollama allowlist and requires sep
   const config = loadConfigFromEnv(env)
   assert.equal(config.inferenceEnabled, false)
   assert.equal(config.privateOllama, true)
-  assert.deepEqual(config.allowedModels, [RAI_150M_MODEL_REF, MODEL_REF])
+  assert.deepEqual(config.allowedModels, [...APPROVED_MODEL_REFS])
   assert.equal(DEFAULT_PRIVATE_MODEL_REF, RAI_150M_MODEL_REF)
   assert.throws(() => loadConfigFromEnv({ ...env, RAI_GATEWAY_ENABLE_INFERENCE: 'true' }))
   assert.equal(loadConfigFromEnv({ ...env, RAI_GATEWAY_ENABLE_INFERENCE: 'true', RAI_DEPLOY_ALLOW_INFERENCE: 'true' }).privateOllama, true)
@@ -61,7 +63,7 @@ test('private configuration allows an explicit Ollama allowlist and requires sep
     { RAI_GATEWAY_CPU: 'true' }, { RAI_GATEWAY_MAX_OUTPUT_TOKENS: '1025' }, { RAI_GATEWAY_TOTAL_TIMEOUT_MS: '130000' }]) {
     assert.throws(() => loadConfigFromEnv({ ...env, ...override }))
   }
-  assert.equal(parsePrivateModelsJson(JSON.stringify(PRIVATE_MODEL_POLICIES)).length, 2)
+  assert.equal(parsePrivateModelsJson(JSON.stringify(PRIVATE_MODEL_POLICIES)).length, 5)
   for (const bad of ['{', '[]', '{}', JSON.stringify([{ ...raiPolicy, digest: 'bad' }]),
     JSON.stringify([{ ...raiPolicy, capabilities: { chat: true, textCompletion: true } }]),
     JSON.stringify([{ ...raiPolicy, extra: true }]),
@@ -71,6 +73,15 @@ test('private configuration allows an explicit Ollama allowlist and requires sep
     JSON.stringify(Array.from({ length: 9 }, (_, i) => ({ ...roPolicy, model: `m-${i}:latest`, default: false })))]) {
     assert.throws(() => parsePrivateModelsJson(bad))
   }
+  for (const policy of PRIVATE_MODEL_POLICIES) {
+    assert.equal(policy.capabilities.chat, false)
+    assert.equal(policy.capabilities.textCompletion, true)
+    assert.equal(policy.maxOutput, 1024)
+    assert.equal(policy.maxContext, 4096)
+    assert.equal(policy.numThread, 2)
+    assert.equal(policy.executable, true)
+  }
+  assert.deepEqual(PRIVATE_MODEL_POLICIES.filter(policy => policy.default === true).map(policy => policy.model), [RAI_150M_MODEL])
   assert.throws(() => createRelay([], true))
   assert.throws(() => createRelay([{ ...raiPolicy, digest: 'a'.repeat(63) }], true))
   assert.throws(() => createRelay(PRIVATE_MODEL_POLICIES, 'yes' as unknown as boolean))
@@ -143,23 +154,43 @@ test('relay discovers approved models dynamically with availability, identity an
   const [frame] = await rawExchange(path, { discover: true })
   assert.equal(frame.enabled, true)
   const models = frame.models as Array<Record<string, unknown>>
-  assert.deepEqual(models.map(model => model.model), [RAI_150M_MODEL, MODEL])
+  assert.deepEqual(models.map(model => model.model), [
+    RAI_150M_MODEL, MODEL, ROBASELM_125M_F16_MODEL, ROBASELM_260M_Q5_MODEL, ROBASELM_260M_F16_MODEL,
+  ])
   assert.deepEqual(models[0], {
     model: RAI_150M_MODEL, label: 'RAI 150M Base — Experimental', available: true, digest: RAI_150M_DIGEST,
     family: 'qwen3', quantisation: 'F16', capabilities: { chat: false, textCompletion: true },
     contextWindow: 4096, maxContext: 4096, maxOutput: 1024, numThread: 2, executable: true, default: true,
   })
-  assert.equal(models[1].model, MODEL)
-  assert.equal(models[1].numThread, 2)
-  assert.equal(models[1].default, false)
+  const expectedNew = [
+    [MODEL, MODEL_DIGEST, 'RoBaseLM 125M Q5', 'Q5_K_M'],
+    [ROBASELM_125M_F16_MODEL, ROBASELM_125M_F16_DIGEST, 'RoBaseLM 125M F16', 'F16'],
+    [ROBASELM_260M_Q5_MODEL, ROBASELM_260M_Q5_DIGEST, 'RoBaseLM 260M Q5', 'Q5_K_M'],
+    [ROBASELM_260M_F16_MODEL, ROBASELM_260M_F16_DIGEST, 'RoBaseLM 260M F16', 'F16'],
+  ] as const
+  for (const [index, [model, digest, label, quantisation]] of expectedNew.entries()) {
+    assert.deepEqual(models[index + 1], {
+      model, label, available: true, digest, family: 'llama', quantisation,
+      capabilities: { chat: false, textCompletion: true }, contextWindow: 4096, maxContext: 4096,
+      maxOutput: 1024, numThread: 2, executable: true, default: false,
+    })
+  }
   assert.deepEqual(frame.installed, { model: MODEL, digest: MODEL_DIGEST, family: 'llama', quantisation: 'Q5_K_M' })
   const listed = await adapter.listModels()
-  assert.deepEqual(listed.map(model => model.id), [RAI_150M_MODEL, MODEL])
+  assert.deepEqual(listed.map(model => model.id), [
+    RAI_150M_MODEL, MODEL, ROBASELM_125M_F16_MODEL, ROBASELM_260M_Q5_MODEL, ROBASELM_260M_F16_MODEL,
+  ])
   assert.equal(listed[0].label, 'RAI 150M Base — Experimental')
   assert.equal(listed[0].revision, RAI_150M_DIGEST)
   assert.deepEqual(listed[0].capabilities, { chat: false, textCompletion: true, streaming: true, vision: false, tools: false, contextWindow: 4096 })
   assert.equal(listed[0].metadata?.quantisation, 'F16')
   assert.equal(listed[1].revision, MODEL_DIGEST)
+  assert.equal(listed[2].label, 'RoBaseLM 125M F16')
+  assert.equal(listed[2].revision, ROBASELM_125M_F16_DIGEST)
+  assert.equal(listed[3].revision, ROBASELM_260M_Q5_DIGEST)
+  assert.equal(listed[4].label, 'RoBaseLM 260M F16')
+  assert.equal(listed[4].revision, ROBASELM_260M_F16_DIGEST)
+  assert.ok(listed.every(model => model.capabilities.chat === false && model.capabilities.textCompletion === true))
 })
 
 test('discovery availability fails closed on missing, duplicate, aliased, wrong-digest or wrong-detail rows', async t => {
@@ -190,15 +221,17 @@ test('newly installed approved model becomes discoverable without code change bu
     executable: false, default: false, numThread: 4,
   }
   const { state, path, adapter } = await fixture(t, { policies: [...PRIVATE_MODEL_POLICIES, extra] })
+  const extraIndex = PRIVATE_MODEL_POLICIES.length
+  const approvedIds = [RAI_150M_MODEL, MODEL, ROBASELM_125M_F16_MODEL, ROBASELM_260M_Q5_MODEL, ROBASELM_260M_F16_MODEL]
   const [before] = await rawExchange(path, { discover: true })
-  assert.equal((before.models as Array<Record<string, unknown>>)[2].available, false)
-  assert.deepEqual((await adapter.listModels()).map(model => model.id), [RAI_150M_MODEL, MODEL])
+  assert.equal((before.models as Array<Record<string, unknown>>)[extraIndex].available, false)
+  assert.deepEqual((await adapter.listModels()).map(model => model.id), approvedIds)
   state.rows = [...state.rows, rowFor(extra)]
   const [after] = await rawExchange(path, { discover: true })
-  const discovered = (after.models as Array<Record<string, unknown>>)[2]
+  const discovered = (after.models as Array<Record<string, unknown>>)[extraIndex]
   assert.equal(discovered.available, true)
   assert.equal(discovered.executable, false)
-  assert.deepEqual((await adapter.listModels()).map(model => model.id), [RAI_150M_MODEL, MODEL, extra.model])
+  assert.deepEqual((await adapter.listModels()).map(model => model.id), [...approvedIds, extra.model])
   const denied = await rawExchange(path, { model: extra.model, prompt: 'prefix', params: { temperature: 0.7, topP: 0.9, maxTokens: 4 } })
   assert.deepEqual(denied, [{ error: 'denied' }])
   assert.equal(state.posts, 0)
@@ -232,6 +265,11 @@ test('relay enforces num_thread=2 for both models and model-specific context/out
   assert.deepEqual(JSON.parse(state.bodies[2]).options, {
     num_ctx: 4096, num_predict: 4, temperature: 0, top_p: 1, num_thread: 2, seed: 7,
   })
+  await consume({ model: ROBASELM_260M_F16_MODEL, prompt: 'prefix', params: { temperature: 0.7, topP: 0.9, maxTokens: 8 } })
+  assert.deepEqual(JSON.parse(state.bodies[3]), {
+    model: ROBASELM_260M_F16_MODEL, prompt: 'prefix', raw: true, stream: true,
+    options: { num_ctx: 4096, num_predict: 8, temperature: 0.7, top_p: 0.9, num_thread: 2 },
+  })
 })
 
 test('private relay rejects arbitrary commands, unknown models, non-executable models and oversize inputs before HTTP', async t => {
@@ -254,7 +292,7 @@ test('private relay rejects arbitrary commands, unknown models, non-executable m
 test('relay disables generation independently of discovery and enforces the global slot', async t => {
   const off = await fixture(t, { enabled: false })
   assert.equal((await off.adapter.discover()).enabled, false)
-  assert.equal((await off.adapter.listModels()).length, 2)
+  assert.equal((await off.adapter.listModels()).length, 5)
   await assert.rejects(off.stream().next(), { code: 'inference_disabled' })
   assert.equal(off.state.posts, 0)
 
