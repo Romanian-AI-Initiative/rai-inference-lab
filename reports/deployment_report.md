@@ -13,7 +13,7 @@ server.
 
 ## Platform results
 
-- **macOS:** Local build completed successfully after installing project dependencies with `npm install`.
+- **macOS:** Tested successfully on macOS 15.7.3 with Docker 20.10.21, build baeda1f (via `docker -v`. The local application build completed successfully after installing project dependencies with `npm install`.
 - **Windows:** Local build completed successfully after installing project
   dependencies with `npm install`. Container validation is incomplete because
   Docker and Podman are not currently installed on the Windows machine. Those

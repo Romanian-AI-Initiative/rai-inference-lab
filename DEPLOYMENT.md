@@ -236,6 +236,9 @@ requested without the second approval gate.
 
 ## Local verification
 
+**Windows:** Run these commands in Git Bash or WSL, not CMD. The `export` and
+`openssl` command substitution syntax used below does not work in CMD.
+
 ```bash
 npm install
 
@@ -247,7 +250,7 @@ npm run build
 npm run test:browser
 
 # 2. Compose and image validation
-export RAI_PUBLIC_ORIGIN=https://rai.example.test # use set command if you are on Windows OS
+export RAI_PUBLIC_ORIGIN=https://rai.example.test
 export RAI_BASIC_AUTH_USER=rai-operator
 export RAI_BASIC_AUTH_PASSWORD="$(openssl rand -base64 24)"
 export RAI_RELAY_CLIENT_GID=986
