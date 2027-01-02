@@ -1,0 +1,125 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1008" viewBox="0 0 1080 1008" role="img" aria-labelledby="title desc">
+  <title id="title">RAI Inference Lab: local development and VPS deployment</title>
+  <desc id="desc">Locally, the browser, Vite, Node.js gateway and model servers run on one machine. In the deployed setup only the browser runs on the user's machine. On the VPS, Traefik forwards to nginx. The app container runs nginx and the Node.js gateway as separate processes. The gateway uses either a host relay that calls a separate host Ollama service, or a Python worker in a separate container that reads model files from the VPS disk.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 8 4 0 8Z" fill="#b9cadb"/>
+    </marker>
+    <style>
+      text { font: 17px "Segoe UI", Arial, sans-serif; fill: #d3e0eb; text-anchor: middle }
+      .heading { font-size: 24px; font-weight: 700; fill: #f8fafc }
+      .label { text-anchor: start; font-weight: 600; fill: #f0f6ff; font-size: 18px }
+      .name { font-size: 19px; font-weight: 600; fill: #fff }
+      .note { font-size: 16px; fill: #bed0df }
+      .machine { fill: #152234; stroke: #8296af; stroke-width: 2 }
+      .container { fill: #1b334b; stroke: #80b7de; stroke-width: 2 }
+      .browser { fill: #174739; stroke: #6ccca7 }
+      .web { fill: #1b426c; stroke: #89bdf1 }
+      .gateway { fill: #59401a; stroke: #ffc566 }
+      .model { fill: #522942; stroke: #e4a2ca }
+      .tool { fill: #303b4c; stroke: #a4b2c6 }
+      .file { fill: #202d40; stroke: #a4b2c6; stroke-dasharray: 6 4 }
+      .call { fill: none; stroke: #b9cadb; stroke-width: 2; marker-end: url(#arrow) }
+    </style>
+  </defs>
+  <rect width="1080" height="1008" rx="16" fill="#0b1320"/>
+  <text class="heading" x="210" y="36">Local development</text>
+  <text class="heading" x="744" y="36">VPS deployment</text>
+
+  <!-- Each setup has its own client. No network link connects the columns. -->
+  <rect class="machine" x="16" y="56" width="388" height="934" rx="14"/>
+  <text class="label" x="36" y="86">Local machine</text>
+  <rect class="browser" x="36" y="104" width="348" height="68" rx="6"/>
+  <text class="name" x="210" y="132">Browser</text>
+  <text x="210" y="156">Runs the React interface</text>
+  <rect class="machine" x="424" y="56" width="640" height="134" rx="14"/>
+  <text class="label" x="444" y="86">User’s machine</text>
+  <rect class="browser" x="464" y="104" width="560" height="68" rx="6"/>
+  <text class="name" x="744" y="132">Browser</text>
+  <text x="744" y="156">Runs the React interface</text>
+
+  <!-- Local processes -->
+  <path class="call" d="M210 172V332"/>
+  <text class="note" x="297" y="220">Local HTTP</text>
+  <rect class="web" x="36" y="334" width="348" height="68" rx="6"/>
+  <text class="name" x="210" y="362">Vite dev or preview server</text>
+  <text x="210" y="386">localhost:5173 or :4173</text>
+  <path class="call" d="M108 402V576"/>
+  <text class="note" x="69" y="490">/api</text>
+  <rect class="tool" x="170" y="442" width="214" height="92" rx="6"/>
+  <text class="name" x="277" y="470">CLI tools</text>
+  <text x="277" y="495">Preflight and</text>
+  <text x="277" y="518">live benchmarks</text>
+  <path class="call" d="M277 534V576"/>
+  <rect class="gateway" x="36" y="578" width="348" height="68" rx="6"/>
+  <text class="name" x="210" y="606">Node.js gateway process</text>
+  <text x="210" y="630">Backend server · 127.0.0.1:8787</text>
+  <path class="call" d="M210 646V684H119V796"/>
+  <path class="call" d="M210 684H301V796"/>
+  <text class="note" x="210" y="735">Local HTTP</text>
+  <rect class="model" x="36" y="798" width="166" height="76" rx="6"/>
+  <text class="name" x="119" y="829">Ollama</text>
+  <text x="119" y="855">Port 11434</text>
+  <rect class="model" x="218" y="798" width="166" height="76" rx="6"/>
+  <text class="name" x="301" y="829">LM Studio</text>
+  <text x="301" y="855">Port 1234</text>
+  <path class="call" d="M36 612H26V889H277V908"/>
+  <rect class="tool" x="36" y="910" width="110" height="62" rx="6"/>
+  <text class="name" x="91" y="947">Export CLI</text>
+  <path class="call" d="M146 941H176"/>
+  <rect class="file" x="178" y="910" width="206" height="62" rx="6"/>
+  <text class="name" x="281" y="936">Local disk</text>
+  <text x="281" y="959">Records and reports</text>
+
+  <!-- The VPS is the Docker host, not a process or a container. -->
+  <rect class="machine" x="424" y="238" width="640" height="752" rx="14"/>
+  <text class="label" x="444" y="270">VPS · Linux virtual machine</text>
+  <rect class="container" x="444" y="288" width="600" height="130" rx="9"/>
+  <text class="label" x="464" y="317">Coolify proxy container</text>
+  <path class="call" d="M744 172V332"/>
+  <text class="note" x="832" y="220">Public HTTPS</text>
+  <rect class="web" x="464" y="334" width="560" height="68" rx="6"/>
+  <text class="name" x="744" y="362">Traefik process</text>
+  <text x="744" y="386">Accepts HTTPS and forwards requests to nginx</text>
+  <rect class="container" x="444" y="444" width="600" height="218" rx="9"/>
+  <text class="label" x="464" y="473">App container</text>
+  <path class="call" d="M744 402V486"/>
+  <text class="note" x="837" y="436">HTTP :8080</text>
+  <rect class="web" x="464" y="488" width="560" height="58" rx="6"/>
+  <text class="name" x="744" y="512">nginx process</text>
+  <text x="744" y="535">Serves the UI files and forwards /api requests</text>
+  <path class="call" d="M744 546V576"/>
+  <rect class="gateway" x="464" y="578" width="560" height="68" rx="6"/>
+  <text class="name" x="744" y="606">Node.js gateway process</text>
+  <text x="744" y="630">Backend server · 127.0.0.1:8787 inside this container</text>
+
+  <!-- Alternative socket connections, never simultaneous. -->
+  <rect class="container" x="750" y="752" width="294" height="136" rx="9" stroke-dasharray="7 4"/>
+  <path class="call" d="M744 646V684H460V796"/>
+  <path class="call" d="M744 684H782V796" stroke-dasharray="6 4"/>
+  <text class="name" x="599" y="713">Private Ollama</text>
+  <text class="note" x="599" y="736">/run/rai-ollama/relay.sock</text>
+  <text class="name" x="915" y="713">OR: CPU worker</text>
+  <text class="note" x="915" y="736">/ipc/rai.sock</text>
+
+  <!-- Both services sit directly on the VM, outside every Docker container. -->
+  <text class="label" x="480" y="781">Host OS · outside Docker</text>
+  <rect class="model" x="444" y="798" width="294" height="76" rx="6"/>
+  <text class="name" x="591" y="829">Node.js relay process</text>
+  <text x="591" y="855">rai-ollama.service</text>
+  <path class="call" d="M591 874V908"/>
+  <text class="note" x="655" y="897">HTTP</text>
+  <rect class="model" x="444" y="910" width="294" height="62" rx="6"/>
+  <text class="name" x="591" y="936">Ollama server process</text>
+  <text x="591" y="959">ollama.service · 127.0.0.1:11434</text>
+
+  <!-- The worker process is in a container. The weights are on the host. -->
+  <text class="label" x="800" y="781">Optional CPU container</text>
+  <rect class="model" x="766" y="798" width="262" height="76" rx="6"/>
+  <text class="name" x="897" y="829">Python worker process</text>
+  <text x="897" y="855">python service.py</text>
+  <path class="call" d="M897 910V876"/>
+  <rect class="file" x="750" y="910" width="294" height="62" rx="6"/>
+  <text class="name" x="897" y="936">Model files on VPS disk</text>
+  <text x="897" y="959">Mounted read-only at /model</text>
+</svg>
