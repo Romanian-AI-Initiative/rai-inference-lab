@@ -6,6 +6,7 @@ export type WorkspaceMode =
   | 'results'
   | 'reports'
   | 'models'
+  | 'toolGuard'
   | 'settings'
 
 export interface WorkspaceDefinition {
@@ -22,6 +23,7 @@ export const WORKSPACES: Record<WorkspaceMode, WorkspaceDefinition> = {
   results: { label: 'Results', hash: '#/results', group: 'workspace' },
   reports: { label: 'Reports', hash: '#/reports', group: 'workspace' },
   models: { label: 'Model Library', hash: '#/models', group: 'explore' },
+  toolGuard: { label: 'Tool Guard', hash: '#/tool-guard', group: 'explore' },
   settings: { label: 'Settings', hash: '#/settings', group: 'explore' },
 }
 
@@ -33,6 +35,8 @@ const MODE_BY_NAME: Record<string, WorkspaceMode> = {
   results: 'results',
   reports: 'reports',
   models: 'models',
+  toolGuard: 'toolGuard',
+  'tool-guard': 'toolGuard',
   settings: 'settings',
 }
 

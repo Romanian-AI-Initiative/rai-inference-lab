@@ -40,18 +40,20 @@ function model(overrides: Partial<GatewayModel> = {}): GatewayModel {
   }
 }
 
-test('workspace routing covers all eight workspaces and preserves legacy hashes', () => {
+test('workspace routing covers all nine workspaces and preserves legacy hashes', () => {
   assert.deepEqual(
     Object.keys(WORKSPACES).sort(),
-    ['benchmark', 'chat', 'completion', 'lab', 'models', 'reports', 'results', 'settings'],
+    ['benchmark', 'chat', 'completion', 'lab', 'models', 'reports', 'results', 'settings', 'toolGuard'],
   )
   assert.equal(WORKSPACES.completion.hash, '#/completion')
   assert.equal(WORKSPACES.models.hash, '#/models')
+  assert.equal(WORKSPACES.toolGuard.hash, '#/tool-guard')
   assert.equal(WORKSPACES.settings.hash, '#/settings')
   assert.equal(WORKSPACES.benchmark.hash, '#/benchmark')
   assert.equal(WORKSPACES.reports.hash, '#/reports')
   assert.equal(modeFromHash('#/completion'), 'completion')
   assert.equal(modeFromHash('#/models'), 'models')
+  assert.equal(modeFromHash('#/tool-guard'), 'toolGuard')
   assert.equal(modeFromHash('#/settings'), 'settings')
   assert.equal(modeFromHash('#/benchmark'), 'benchmark')
   assert.equal(modeFromHash('#/reports'), 'reports')

@@ -143,6 +143,10 @@ function parseJsonNumber(state: ParserState, contextKey: string | null): number 
     if (!isPositiveContextInteger(value)) fail('out-of-range context numeric value')
     return value
   }
+  // Non-context numeric literals are converted to IEEE-754 doubles here, so
+  // integer literals above 2^53 - 1 lose their exact value. Callers that need
+  // exact integers (e.g. the tool-call validator) enforce their own 2^53 - 1
+  // cap downstream; a rounded value can never fall back below that cap.
   const value = Number(token)
   if (!Number.isFinite(value)) fail('non-finite JSON number')
   return value

@@ -27,6 +27,8 @@ RUN apk add --no-cache nginx openssl bash \
 
 WORKDIR /app
 ENV NODE_ENV=production
+# The production image intentionally contains no Python validator PDP.
+ENV RAI_GATEWAY_TOOL_GUARD_PDP_URL=off
 
 # Runtime code: the gateway has no npm runtime dependencies, so node_modules
 # and dev tooling are intentionally absent from the final image.

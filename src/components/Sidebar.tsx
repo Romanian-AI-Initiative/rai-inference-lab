@@ -10,6 +10,7 @@ import {
   LibraryIcon,
   ReportIcon,
   SettingsIcon,
+  ShieldIcon,
   SparkIcon,
 } from './icons'
 import styles from './Sidebar.module.css'
@@ -19,7 +20,7 @@ interface SidebarProps {
 }
 
 const WORKSPACE_ORDER: WorkspaceMode[] = ['chat', 'completion', 'lab', 'benchmark', 'results', 'reports']
-const EXPLORE_ORDER: WorkspaceMode[] = ['models', 'settings']
+const EXPLORE_ORDER: WorkspaceMode[] = ['models', 'toolGuard', 'settings']
 
 const MODE_ICONS = {
   chat: ChatIcon,
@@ -29,6 +30,7 @@ const MODE_ICONS = {
   results: ActivityIcon,
   reports: ReportIcon,
   models: LibraryIcon,
+  toolGuard: ShieldIcon,
   settings: SettingsIcon,
 } as const
 

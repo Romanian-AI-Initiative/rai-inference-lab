@@ -9,6 +9,7 @@ import { ReportsWorkspace } from './components/ReportsWorkspace'
 import { ResultsWorkspace } from './components/ResultsWorkspace'
 import { SettingsWorkspace } from './components/SettingsWorkspace'
 import { Sidebar } from './components/Sidebar'
+import { ToolGuardWorkspace } from './components/ToolGuardWorkspace'
 import { TopHeader } from './components/TopHeader'
 import { findEligibleModel, resolveLabMaxTokensValue, resolveLabTokenLimits } from './lib/gateway'
 import { DEFAULT_LAB_PARAMS, type LabParams } from './lib/lab'
@@ -245,6 +246,15 @@ function App() {
           onRun={handleLabRun}
           onStop={labRun.stop}
           onClearResult={labRun.clear}
+        />
+      )
+      break
+    case 'toolGuard':
+      workspace = (
+        <ToolGuardWorkspace
+          models={gateway.models}
+          gatewayReachable={gatewayReachable}
+          inferenceEnabled={gateway.inferenceEnabled}
         />
       )
       break

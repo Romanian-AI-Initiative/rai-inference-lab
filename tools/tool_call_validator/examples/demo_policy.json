@@ -1,0 +1,52 @@
+{
+  "get_weather": {
+    "required": ["city"],
+    "properties": {
+      "city": {
+        "type": "string",
+        "min_length": 1,
+        "max_length": 80
+      },
+      "units": {
+        "type": "string",
+        "enum": ["celsius", "fahrenheit"]
+      }
+    }
+  },
+  "search_docs": {
+    "required": ["query"],
+    "properties": {
+      "query": {
+        "type": "string",
+        "min_length": 1,
+        "max_length": 200
+      },
+      "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 10
+      }
+    }
+  },
+  "send_email": {
+    "required": ["to", "subject", "body"],
+    "properties": {
+      "to": {
+        "type": "string",
+        "min_length": 3,
+        "max_length": 254,
+        "pattern": "[^@\\s]+@[^@\\s]+\\.[^@\\s]+"
+      },
+      "subject": {
+        "type": "string",
+        "min_length": 1,
+        "max_length": 120
+      },
+      "body": {
+        "type": "string",
+        "min_length": 1,
+        "max_length": 512
+      }
+    }
+  }
+}
