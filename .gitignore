@@ -48,3 +48,6 @@ temp/
 *.tmp
 coverage/
 playwright-report/
+
+# Local agent implementation plans
+agent-plans/
