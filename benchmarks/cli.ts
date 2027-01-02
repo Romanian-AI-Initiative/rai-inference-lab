@@ -8,6 +8,7 @@ import {
   runBenchmark,
   verifyGatewayModelForBenchmark,
   type BenchmarkExecutionOutcome,
+  type BenchmarkExecutionRequest,
   type BenchmarkMode,
   type BenchmarkRunExecutor,
 } from './lib/runner.ts'
@@ -16,6 +17,7 @@ import { validateGatewayBaseUrl } from '../src/lib/networkBoundary.ts'
 import {
   streamInferenceRun,
   type StreamDoneInfo,
+  type StreamStartInfo,
   type TelemetryBundle,
 } from '../src/lib/inferenceClient.ts'
 
@@ -112,14 +114,34 @@ export function filterCases(cases: readonly BenchmarkCase[], ids: readonly strin
   return cases.filter((benchmarkCase) => wanted.has(benchmarkCase.caseId))
 }
 
+/** The model itself is compared by the runner, in both modes. */
+function startMismatchesRequest(
+  start: StreamStartInfo,
+  request: BenchmarkExecutionRequest,
+  discoveredRevision: string | null,
+): boolean {
+  const revision = start.revision?.trim() ? start.revision : null
+  return (
+    start.provider !== request.model.slice(0, request.model.indexOf(':')) ||
+    (revision !== null && discoveredRevision !== null && revision !== discoveredRevision) ||
+    start.params?.temperature !== request.params.temperature ||
+    start.params.topP !== request.params.topP ||
+    start.params.maxTokens !== request.params.maxTokens ||
+    start.params.seed !== request.params.seed
+  )
+}
+
 /**
  * Live executor backed by the local gateway SSE contract: /api/lab/run for chat
  * or /api/completion for raw text completion.
  * It never calls provider load/unload endpoints and never retries.
+ * Completion runs fail when their start frame contradicts the requested provider or
+ * parameters, or `discoveredRevision`. An unknown revision is not a contradiction.
  */
 export function createGatewayExecutor(
   gatewayUrl: string,
   mode: BenchmarkMode,
+  discoveredRevision: string | null = null,
 ): BenchmarkRunExecutor {
   const validated = validateGatewayBaseUrl(gatewayUrl)
   if (!validated.ok) {
@@ -138,7 +160,15 @@ export function createGatewayExecutor(
         errorCode: string | null
         provider: string | null
         model: string | null
-      } = { runId: null, done: null, errorCode: null, provider: null, model: null }
+        revision: string | null
+      } = { runId: null, done: null, errorCode: null, provider: null, model: null, revision: null }
+      let started = false
+      let rejected = false
+ // Completion streams must open with exactly one valid start frame.
+      const rejectStream = (): void => {
+        rejected = true
+        state.errorCode ??= 'malformed_response'
+      }
       const outcome = await streamInferenceRun(
         completionMode ? `${base}/api/completion` : `${base}/api/lab/run`,
         completionMode
@@ -159,15 +189,34 @@ export function createGatewayExecutor(
             },
         {
           onStart: (start) => {
+            if (
+              completionMode &&
+              (started ||
+                start.runId.trim() === '' ||
+                start.kind !== 'completion' ||
+                start.params === undefined)
+            ) {
+              rejectStream()
+              return
+            }
+            started = true
             state.runId = start.runId
             state.provider = start.provider
             state.model = start.model
- // Fail closed if the gateway did not run this as a raw completion.
-            if (completionMode && start.kind !== 'completion') {
-              state.errorCode = 'malformed_response'
+            state.revision = start.revision?.trim() ? start.revision : null
+            if (completionMode && startMismatchesRequest(start, request, discoveredRevision)) {
+              rejected = true
+              state.errorCode ??= 'metadata_mismatch'
             }
           },
+          onMalformedStart: () => {
+            if (completionMode) rejectStream()
+          },
           onDelta: (text) => {
+            if (completionMode && !started) {
+              rejectStream()
+              return
+            }
             output += text
           },
           onTelemetry: (bundle) => {
@@ -182,6 +231,7 @@ export function createGatewayExecutor(
         },
         signal,
       )
+      if (completionMode && outcome === 'completed' && !started) rejectStream()
       let technicalStatus: BenchmarkExecutionOutcome['technicalStatus']
       if (outcome === 'aborted') technicalStatus = 'cancelled'
       else if (outcome === 'failed' || state.errorCode !== null || state.done === null) {
@@ -191,7 +241,7 @@ export function createGatewayExecutor(
         technicalStatus = terminal === 'no-answer' ? 'no-final-answer' : terminal
       }
       return {
-        runId: state.runId,
+        runId: rejected ? null : state.runId,
         output,
         technicalStatus,
         finishReason: state.done?.finishReason ?? null,
@@ -200,6 +250,7 @@ export function createGatewayExecutor(
         telemetry,
         provider: state.provider,
         model: state.model,
+        revision: state.revision,
         startedAt,
         completedAt: new Date().toISOString(),
       }
@@ -263,7 +314,11 @@ async function main(): Promise<void> {
       { gatewayUrl: args.gateway, model: args.model, mode: args.mode },
       AbortSignal.timeout(5000),
     )
-    const executor = createGatewayExecutor(args.gateway, args.mode)
+    const executor = createGatewayExecutor(
+      args.gateway,
+      args.mode,
+      verified.discoveredRevision,
+    )
     const summary = await runBenchmark({
       cases,
       model: args.model,

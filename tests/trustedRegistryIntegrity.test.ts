@@ -919,6 +919,7 @@ for (const reason of ['content_filter', 'tool_calls', 'unknown', 'length', 'stop
       { ...recorded, model: { ...recorded.model, id: 'lmstudio:other' } },
       { ...recorded, generation: { ...recorded.generation, maxTokens: 5 } },
       { ...recorded, prompt: { ...recorded.prompt, sha256: '0'.repeat(64) } },
+      { ...recorded, kind: 'completion' as const }, { ...recorded, kind: 'chat' as const },
       { ...recorded, finishReason: 'other', truncated: true }]) {
       assert.throws(() => buildReportHtml([mismatch], { grading: [row] }))
     }

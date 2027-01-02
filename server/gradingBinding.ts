@@ -9,12 +9,12 @@ export function matchRecordedGrade(grade: GradingOutcomeLike, records: readonly 
   const definition = getTrustedBenchmarkCaseDefinition(grade.caseId, grade.caseVersion)
   if (!definition || matches.length !== 1) throw new Error('Missing or ambiguous benchmark run.')
   const [run] = matches
-  const prompt = `user:${definition.prompt}`
+  const prompt = run.kind === 'completion' ? definition.prompt : `user:${definition.prompt}`
   const output = grade.output ?? ''
   const status = deriveRunStatus({ ...run, cancelled: run.status === 'cancelled', error: run.error !== null })
   const params = definition.parameters
   if (
-    run.kind !== 'lab' || run.provider.id !== grade.provider || run.model.provider !== grade.provider ||
+    (run.kind !== 'lab' && run.kind !== 'completion') || run.provider.id !== grade.provider || run.model.provider !== grade.provider ||
     run.model.id !== grade.model || `${grade.provider}:${run.model.rawId}` !== grade.model ||
     run.generation.maxTokens !== definition.maxOutputTokens || run.generation.seed !== (params.seed ?? null) ||
     run.generation.temperature !== params.temperature || run.generation.topP !== params.topP ||

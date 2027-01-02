@@ -88,6 +88,8 @@ export interface StreamDoneInfo {
 
 export interface StreamHandlers {
   onStart?: (start: StreamStartInfo) => void
+ /** Called for a start frame without the required fields; such frames are otherwise ignored. */
+  onMalformedStart?: () => void
  /** Non-sensitive reasoning activity signal; no reasoning text is ever transported. */
   onReasoning?: (active: boolean) => void
   onDelta?: (text: string) => void
@@ -401,6 +403,8 @@ export async function streamInferenceRun(
               start.reasoning = parsedPayload.reasoning
             }
             handlers.onStart?.(start)
+          } else {
+            handlers.onMalformedStart?.()
           }
           return true
         }
