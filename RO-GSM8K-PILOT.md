@@ -79,7 +79,11 @@ JS
 cmp "$PILOT_DIR/run.json" "$PILOT_DIR/rescored.json"
 ```
 
-Each prompt uses the first training example because the CPU worker accepts at most 512 input tokens. Generation is greedy with a 128-token cap. Scoring trims the continuation at the pinned task's stop strings, while the file retains the full raw output. The strict score uses the pinned G4 proposal. The numeric diagnostic uses its `unspecified` period convention to preserve ambiguous results as `review`. A failed request appears in the artifact and makes the command exit 1. Read the completion counts separately from the scoring counts.
+The live command populates `ro-gsm8k-inputs/` next to the run file using the pinned scorer's input digests. The rescore command uses that cache without making network requests. Keep the cache with the run or specify its directory with `--input-cache`. Missing or changed inputs cause rescoring to fail. If rescoring an older run, populate a cache through a live run with the same pins and point `--input-cache` to it. Keep dataset files and raw continuations local. For cross-machine comparisons, share continuation SHA-256 hashes and per-case status, finish reason and scores.
+
+Run the pilot regression tests with `python3.12 -m unittest discover -s tests -p test_ro_gsm8k_pilot.py -v`. The tests use synthetic inputs and a local HTTP server.
+
+Each prompt uses the first training example because the CPU worker accepts at most 512 input tokens. Generation is greedy with a 128-token cap. Scoring trims the continuation at the pinned task's stop strings, while the file retains the full raw output. The strict score uses the pinned G4 proposal. The numeric diagnostic uses its `unspecified` period convention to preserve ambiguous results as `review`. A failed request, malformed HTTP response, or completion without usable text appears as a per-case failure in the artifact, and the command exits 1 after the full run. Rescoring also checks the fixed provider, generation settings and prompt template before grading. Read the completion counts separately from the scoring counts.
 
 To repeat live, start fresh worker and gateway processes with a new run directory. Compare case IDs, prompt hashes, raw continuations, finish reasons and scores. Run IDs, timestamps and durations will differ.
 
@@ -95,4 +99,6 @@ On 1 January 2027, two fresh CPU worker and gateway processes on the same macOS 
 | Strict matches | 0/10 |
 | Numeric diagnostic | 0 equal, 10 different, 0 review |
 
-Offline rescoring reproduced the saved JSON byte-for-byte. The existing gateway completion and CPU suites reported 16 passes and zero failures or skips. An unreachable gateway produced 10 recorded failures and exit status 1. Rescoring rejected a file with a changed prompt hash. Independent reproduction on a second machine and G4 acceptance remain pending.
+Offline rescoring reproduced the saved JSON byte-for-byte. The existing gateway completion and CPU suites reported 16 passes and zero failures or skips. An unreachable gateway produced 10 recorded failures and exit status 1. Rescoring rejected a file with a changed prompt hash. G4 methodology acceptance remains pending.
+
+[Independent Ubuntu x86-64 / WSL2 reproduction](https://github.com/Romanian-AI-Initiative/rai-inference-lab/issues/4#issuecomment-8291272044) reported three identical fresh-process runs and the same aggregate scores as macOS on the original PR revision. [Native Windows verification](https://github.com/Romanian-AI-Initiative/rai-inference-lab/issues/4#issuecomment-8291906869) passed all 16 Node completion and CPU gateway tests. The live pilot stopped before model load because Windows Python does not expose `socketserver.ThreadingUnixStreamServer`. Use WSL2 for local Windows-hosted runs. Retest the updated PR revision independently before merge.

@@ -3,10 +3,12 @@ import argparse
 from collections import Counter
 from datetime import datetime, timezone
 import hashlib
+from http.client import HTTPException
 import importlib.util
 import json
 from pathlib import Path
 import subprocess
+from tempfile import NamedTemporaryFile
 from time import monotonic
 from urllib.error import URLError
 from urllib.parse import urlsplit
@@ -18,7 +20,10 @@ MODEL_REVISION = "9f8cf0dc50568a07ee6d65f01e64c20fe9cd6a6a"
 SCORER_REVISION = "d061b1aefb50751504dc56a40e3f209eac56e315"
 DATASET_REVISION = "0e764eeab70a865dac5fc0aefeb84dbaf27de7df"
 CASE_IDS = range(10)
+PROVIDER = "cpu"
+PROMPT_TEMPLATE = "pinned-config/train-id-0/v1"
 PARAMETERS = {"temperature": 0, "top_p": 1, "max_new_tokens": 128, "seed": 42}
+GATEWAY_PARAMETERS = {"temperature": 0, "topP": 1, "maxTokens": 128, "seed": 42}
 NUMERIC_RULE = "unspecified"
 
 
@@ -41,6 +46,46 @@ def load_scorer(checkout):
     return scorer
 
 
+def load_inputs(scorer, cache, allow_download):
+    fetch = scorer.fetch
+
+    def cached_fetch(url, digest):
+        path = cache / digest
+        try:
+            raw = path.read_bytes()
+            downloaded = False
+        except FileNotFoundError:
+            if not allow_download:
+                raise ValueError(f"Missing cached input {digest}. Populate the cache through --gateway.") from None
+            raw = fetch(url, digest).encode("utf-8")
+            downloaded = True
+
+        if hashlib.sha256(raw).hexdigest() != digest:
+            raise ValueError(f"Cached input hash mismatch: {path}")
+        if downloaded:
+            cache.mkdir(parents=True, exist_ok=True)
+            pending = NamedTemporaryFile(dir=cache, delete=False)
+            temp = Path(pending.name)
+            try:
+                with pending:
+                    pending.write(raw)
+                temp.replace(path)
+            finally:
+                temp.unlink(missing_ok=True)
+        return raw.decode("utf-8")
+
+    # The pinned scorer owns the URLs and digests for every evaluation input.
+    scorer.fetch = cached_fetch
+    try:
+        return scorer.load_inputs()
+    finally:
+        scorer.fetch = fetch
+
+
+def parameters_match(actual, expected):
+    return actual == expected and all(type(value) in (int, float) for value in actual.values())
+
+
 def completion(endpoint, prompt, row):
     body = {"model": MODEL, "prompt": prompt, "parameters": PARAMETERS}
     headers = {"Content-Type": "application/json", "Accept": "text/event-stream"}
@@ -58,19 +103,23 @@ def completion(endpoint, prompt, row):
             elif line.startswith("data:"):
                 data = json.loads(line[5:])
                 if event == "start":
-                    if (started or data["kind"] != "completion" or data["provider"] != "cpu"
+                    if (started or data["kind"] != "completion" or data["provider"] != PROVIDER
                             or data["model"] != MODEL or data["revision"] != MODEL_REVISION
-                            or data["params"] != {"temperature": 0, "topP": 1, "maxTokens": 128, "seed": 42}):
-                        raise ValueError("Unexpected gateway model or revision")
+                            or not parameters_match(data["params"], GATEWAY_PARAMETERS)):
+                        raise ValueError("Unexpected gateway completion metadata")
                     started = True
                 elif event == "error":
                     raise ValueError(f"Gateway stream error: {data['error']['code']}")
                 elif event == "delta" and started:
+                    if not isinstance(data["text"], str):
+                        raise ValueError("Invalid completion delta")
                     row["raw_answer"] += data["text"]
                 elif event == "done" and started:
                     if data["finishReason"] not in {"stop", "length"}:
                         raise ValueError("Unexpected completion finish reason")
                     row["finish_reason"] = data["finishReason"]
+                    if data["outcome"] != "final-answer" or not row["raw_answer"].strip():
+                        raise ValueError("Completion returned no final answer")
                     return
             elif not line:
                 event = None
@@ -105,6 +154,9 @@ def generate(endpoint, cases):
         try:
             completion(endpoint, prompt, row)
             row["status"] = "completed"
+        except HTTPException as error:
+            # Protocol exceptions may contain arbitrary response bytes.
+            row.update(status="failed", failure_reason=f"Malformed HTTP response: {type(error).__name__}")
         except (URLError, OSError, ValueError, KeyError, TypeError) as error:
             row.update(status="failed", failure_reason=str(error))
         row["duration_ms"] = round((monotonic() - start) * 1000)
@@ -113,17 +165,21 @@ def generate(endpoint, cases):
     return {
         "schema_version": 1, "run_id": str(uuid4()),
         "timestamp_utc": datetime.now(timezone.utc).isoformat(),
-        "provider": "cpu", "model": MODEL, "model_revision": MODEL_REVISION,
+        "provider": PROVIDER, "model": MODEL, "model_revision": MODEL_REVISION,
         "dataset_revision": DATASET_REVISION, "scorer_revision": SCORER_REVISION,
-        "prompt_template": "pinned-config/train-id-0/v1", "parameters": PARAMETERS,
+        "prompt_template": PROMPT_TEMPLATE, "parameters": PARAMETERS,
         "rows": rows,
     }
 
 
 def score(scorer, config, run, cases):
-    expected = (1, MODEL, MODEL_REVISION, DATASET_REVISION, SCORER_REVISION)
-    keys = ("schema_version", "model", "model_revision", "dataset_revision", "scorer_revision")
-    if tuple(run[key] for key in keys) != expected:
+    expected = {
+        "schema_version": 1, "model": MODEL, "model_revision": MODEL_REVISION,
+        "dataset_revision": DATASET_REVISION, "scorer_revision": SCORER_REVISION,
+        "provider": PROVIDER, "prompt_template": PROMPT_TEMPLATE,
+    }
+    if (any(run.get(key) != value for key, value in expected.items())
+            or not parameters_match(run.get("parameters"), PARAMETERS)):
         raise ValueError("Unsupported run metadata")
     strict = scorer.make_scorer(config)
     extract = scorer.make_extractor(config)
@@ -139,6 +195,10 @@ def score(scorer, config, run, cases):
         if row["status"] != "completed" or row["finish_reason"] not in {"stop", "length"}:
             raise ValueError(f"Invalid completion status for case {case_id}")
         answer = row["raw_answer"]
+        if not answer.strip():
+            row.update(status="failed", failure_reason="Completion returned no final answer")
+            summary["failed"] += 1
+            continue
         for stop in config["generation_kwargs"]["until"]:
             answer = answer.partition(stop)[0]
         label = scorer.split_reference(reference)[2]
@@ -156,9 +216,12 @@ def main():
     mode.add_argument("--gateway", help="Full loopback /api/completion endpoint")
     mode.add_argument("--rescore", type=Path, help="Existing pilot JSON")
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--input-cache", type=Path, help="Override the local input cache directory")
     args = parser.parse_args()
     scorer = load_scorer(args.evaluation)
-    config, train, test, _ = scorer.load_inputs()
+    run_path = args.rescore or args.output
+    cache = args.input_cache or run_path.parent / "ro-gsm8k-inputs"
+    config, train, test, _ = load_inputs(scorer, cache, allow_download=bool(args.gateway))
     cases = list(inputs(config, train, test))
     if args.gateway:
         run = generate(args.gateway, cases)
