@@ -1,0 +1,44 @@
+# Distribution metadata for the standalone G5 tool-call validator.
+# Public import path: tools.tool_call_validator (see OPEN_QUESTIONS.md, Q11).
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rai-tool-call-validator"
+version = "0.1.0"
+description = "Deterministic pre-execution validator for agent tool calls"
+readme = "tools/tool_call_validator/README.md"
+requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [
+    { name = "Andrei Cosma" },
+]
+keywords = [
+    "agent",
+    "security",
+    "tool-calling",
+    "validation",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Typing :: Typed",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/Romanian-AI-Initiative/rai-inference-lab#readme"
+Repository = "https://github.com/Romanian-AI-Initiative/rai-inference-lab"
+Issues = "https://github.com/Romanian-AI-Initiative/rai-inference-lab/issues"
+
+[tool.setuptools]
+packages = ["tools", "tools.tool_call_validator"]
+
+[tool.setuptools.package-data]
+"tools.tool_call_validator" = ["py.typed", "examples/*.json"]

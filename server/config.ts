@@ -66,6 +66,8 @@ export interface GatewayConfig {
   authMode: AuthMode
  /** GitHub OAuth settings; null unless authMode is github or github-basic. */
   auth: AuthConfig | null
+  /** Loopback Python Tool Guard PDP; null disables diagnostic validation. */
+  toolGuardPdpUrl?: string | null
 }
 
 export const DEFAULT_LIMITS = {
@@ -89,6 +91,7 @@ export const DEFAULT_DEFAULT_MAX_TOKENS = 1024
 
 export const DEFAULT_OLLAMA_URL = 'http://127.0.0.1:11434'
 export const DEFAULT_LMSTUDIO_URL = 'http://127.0.0.1:1234/v1'
+export const DEFAULT_TOOL_GUARD_PDP_URL = 'http://127.0.0.1:8799'
 export const DEFAULT_GITHUB_ORG = 'Romanian-AI-Initiative'
 export const DEFAULT_AUTH_SESSION_TTL_SECONDS = 28800
 export const DEFAULT_AUTH_MEMBERSHIP_TTL_SECONDS = 300
@@ -116,6 +119,25 @@ export function validateProviderBaseUrl(id: ProviderId, rawUrl: string): string 
   if (!result.ok) {
     throw new Error(`Provider ${id}: ${result.reason}`)
   }
+  return result.normalised
+}
+
+function toolGuardPdpUrlFromEnv(raw: string | undefined): string | null {
+  const value = raw?.trim()
+  if (value === undefined || value === '') {
+    const defaultResult = validateLocalHttpUrl(DEFAULT_TOOL_GUARD_PDP_URL, {
+      allowedPaths: ['/'],
+      allowedHostnames: ['127.0.0.1'],
+    })
+    if (!defaultResult.ok) throw new Error(`RAI_GATEWAY_TOOL_GUARD_PDP_URL: ${defaultResult.reason}`)
+    return defaultResult.normalised
+  }
+  if (value.toLowerCase() === 'off') return null
+  const result = validateLocalHttpUrl(value, {
+    allowedPaths: ['/'],
+    allowedHostnames: ['127.0.0.1'],
+  })
+  if (!result.ok) throw new Error(`RAI_GATEWAY_TOOL_GUARD_PDP_URL: ${result.reason}`)
   return result.normalised
 }
 
@@ -380,6 +402,7 @@ export function loadConfigFromEnv(env: Record<string, string | undefined> = proc
   const auth = parseAuthConfig(env, publicOrigin, authMode)
   const inferenceEnabled = parseBoolean(env.RAI_GATEWAY_ENABLE_INFERENCE, false, 'RAI_GATEWAY_ENABLE_INFERENCE')
   const cpuEnabled = parseBoolean(env.RAI_GATEWAY_CPU, false, 'RAI_GATEWAY_CPU')
+  const toolGuardPdpUrl = toolGuardPdpUrlFromEnv(env.RAI_GATEWAY_TOOL_GUARD_PDP_URL)
   if (inferenceEnabled && publicOrigin !== null && (auth === null || env.RAI_DEPLOY_ALLOW_INFERENCE !== 'true')) {
     throw new Error('Deployed inference requires GitHub OAuth and explicit approval.')
   }
@@ -444,5 +467,6 @@ export function loadConfigFromEnv(env: Record<string, string | undefined> = proc
     publicOrigin,
     authMode,
     auth,
+    toolGuardPdpUrl,
   }
 }

@@ -66,6 +66,8 @@ npm run dev            # terminal 2: UI on http://localhost:5173 (proxies /api t
 
 Open `http://localhost:5173`. The UI is fully usable for discovery, model inspection, benchmark dry-run planning and settings diagnostics while inference remains disabled. Sending messages and running inference stay locked until live inference is explicitly enabled in the gateway environment and an eligible model is selected.
 
+For the optional Tool Guard diagnostic panel (`#/tool-guard`), start the Python validator PDP in another terminal with `npm run tool-guard:pdp`, then start the gateway with `RAI_GATEWAY_ENABLE_INFERENCE=true` (PowerShell: `$env:RAI_GATEWAY_ENABLE_INFERENCE='true'`). The panel can validate crafted calls and probe a local tool-capable Ollama model; it is shadow evaluation only and does not execute tools. See [`tools/tool_call_validator/README.md`](tools/tool_call_validator/README.md#live-tool-guard-diagnostic-optional) for details.
+
 For a production build served locally with CSP headers:
 
 ```bash
@@ -90,6 +92,7 @@ Key variables (see `.env.example` for the full list and defaults):
 | `RAI_GATEWAY_REQUIRE_RESIDENT_MODEL` | `false` | Fail-closed residency gate using provider metadata. |
 | `RAI_GATEWAY_OLLAMA_URL` | `http://127.0.0.1:11434` | Validated loopback provider URL, or `off`. |
 | `RAI_GATEWAY_LMSTUDIO_URL` | `http://127.0.0.1:1234/v1` | Validated loopback provider URL, or `off`. |
+| `RAI_GATEWAY_TOOL_GUARD_PDP_URL` | `http://127.0.0.1:8799` | Loopback Python validator PDP URL, or `off`; diagnostic Tool Guard routes only. |
 | `RAI_GATEWAY_ALLOWED_MODELS` | unset | Optional comma-separated `provider:model` allowlist. |
 | `RAI_GATEWAY_MAX_OUTPUT_TOKENS` / `RAI_GATEWAY_DEFAULT_MAX_TOKENS` | `4096` / `1024` | Server-authoritative output limits. |
 | `RAI_GATEWAY_MAX_CONCURRENT_RUNS` | `1` | Shared Chat/Lab concurrency limit. |
@@ -109,6 +112,8 @@ Enabling inference is an operator decision for an approved **local** session. Co
 | `npm run typecheck` | Type-check the application, server, tests and scripts. |
 | `npm run lint` | Run Oxlint. |
 | `npm test` | Run the mocked-provider unit/integration suite (no live inference). |
+| `npm run test:python` | Run the Python validator/PDP suite through the cross-platform Python launcher. |
+| `npm run tool-guard:pdp` | Start the optional loopback Python validator PDP for the Tool Guard panel. |
 | `npm run test:browser` | Run the CDP browser E2E suite against `dist/` with a mocked gateway. |
 | `node scripts/preflight.ts` | Read-only preflight/doctor for the local gateway, providers, memory and GPU. |
 | `node benchmarks/cli.ts plan --model <provider:model>` | Offline benchmark dry-run plan. |

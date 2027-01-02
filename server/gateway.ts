@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { performance } from 'node:perf_hooks'
+import { TOOL_GUARD_ROUTES } from '../src/lib/toolGuard.ts'
 import { PrivateOllamaAdapter } from './adapters/privateOllama.ts'
 import { MemberQuota } from './memberQuota.ts'
 import { MAX_PREFIX_BYTES, RAI_150M_MODEL_REF, validPrefix } from './privateOllamaPolicy.ts'
@@ -39,6 +40,7 @@ import {
   type ReportArtifact,
   type ReportFormat,
 } from './reportService.ts'
+import { handleToolGuardProbe, handleToolGuardValidate } from './toolGuard.ts'
 
 export interface GatewayDependencies {
   adapters?: InferenceAdapter[]
@@ -991,6 +993,16 @@ export function createGateway(config: GatewayConfig, deps: GatewayDependencies =
       if (pathname === '/api/settings') {
         if (req.method !== 'GET') throw new GatewayError('method_not_allowed', 'Use GET for /api/settings.')
         await handleSettings(res, cors, admin)
+        return
+      }
+      if (pathname === TOOL_GUARD_ROUTES.validate) {
+        if (req.method !== 'POST') throw new GatewayError('method_not_allowed', `Use POST for ${TOOL_GUARD_ROUTES.validate}.`)
+        await handleToolGuardValidate(req, res, cors, config)
+        return
+      }
+      if (pathname === TOOL_GUARD_ROUTES.probe) {
+        if (req.method !== 'POST') throw new GatewayError('method_not_allowed', `Use POST for ${TOOL_GUARD_ROUTES.probe}.`)
+        await handleToolGuardProbe(req, res, cors, config)
         return
       }
       if (pathname === '/api/benchmarks') {
