@@ -126,11 +126,11 @@ test('Provider, streaming, benchmark executor and verification stay direct under
     )
     out.stream = streamOutcome + ':' + streamError + ':' + streamText
     try {
-      const verified = await verifyGatewayModelForBenchmark({ gatewayUrl: origin, model: 'ollama:m' }, signal)
+      const verified = await verifyGatewayModelForBenchmark({ gatewayUrl: origin, model: 'ollama:m', mode: 'chat' }, signal)
       out.verify = 'ok:' + verified.health.inferenceEnabled
     } catch (error) { out.verify = 'error:' + (error && error.message ? error.message : String(error)) }
     try {
-      const outcome = await createGatewayExecutor(origin).execute(
+      const outcome = await createGatewayExecutor(origin, 'chat').execute(
         { model: 'ollama:m', case: { prompt: 'fixture' }, params: { temperature: 0, topP: 1, maxTokens: 128 } },
         signal,
       )

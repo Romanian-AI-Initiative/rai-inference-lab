@@ -853,3 +853,43 @@ test('Loopback browser document origin resolves relative streaming targets to sa
     else Object.defineProperty(globalThis, 'location', originalLocation)
   }
 })
+
+test('SSE start validation: the client signals start frames without required fields', async (t) => {
+  const validStart = { runId: 'run-1', kind: 'completion', provider: 'ollama', model: 'ollama:mock' }
+  const scenarios: Array<{ name: string; start: unknown; malformed: number }> = [
+    { name: 'valid', start: validStart, malformed: 0 },
+    { name: 'null', start: null, malformed: 1 },
+    { name: 'empty', start: {}, malformed: 1 },
+    { name: 'no runId', start: { ...validStart, runId: undefined }, malformed: 1 },
+    { name: 'no provider', start: { ...validStart, provider: undefined }, malformed: 1 },
+    { name: 'non-string model', start: { ...validStart, model: 7 }, malformed: 1 },
+  ]
+  for (const { name, start, malformed } of scenarios) {
+    await t.test(name, async (st) => {
+      const server = await startMockServer((_req, res) => {
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+        res.end(sse('start', start) + sse('delta', { text: 'ok' }) + sse('done', { finishReason: 'stop' }))
+      })
+      st.after(() => server.close())
+      const collected = collect()
+      let malformedStarts = 0
+      const outcome = await streamInferenceRun(
+        `${server.baseUrl}/api/completion`,
+        {},
+        {
+          ...handlersFor(collected),
+          onMalformedStart: () => {
+            malformedStarts += 1
+          },
+        },
+        new AbortController().signal,
+      )
+      assert.equal(malformedStarts, malformed)
+      assert.equal(collected.starts.length, 1 - malformed)
+ // The signal is informational: callers without the handler keep the same outcome.
+      assert.equal(outcome, 'completed')
+      assert.deepEqual(collected.deltas, ['ok'])
+      assert.deepEqual(collected.errors, [])
+    })
+  }
+})

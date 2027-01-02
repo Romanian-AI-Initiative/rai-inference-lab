@@ -73,6 +73,8 @@ export interface BenchmarkExecutionOutcome {
   telemetry?: unknown
   provider?: string | null
   model?: string | null
+ /** Revision reported by the run itself; null or absent when unknown. */
+  revision?: string | null
   startedAt?: string
   completedAt?: string
 }
@@ -104,6 +106,8 @@ export interface BenchmarkCaseResult extends GradeResult {
   telemetry: unknown
   provider: string | null
   model: string | null
+ /** Revision reported by the run itself, never by discovery; null when unknown. */
+  revision: string | null
   startedAt: string | null
   completedAt: string | null
 }
@@ -254,6 +258,7 @@ function notRunResult(benchmarkCase: BenchmarkCase, binding: BoundCase, rational
     telemetry: null,
     provider: null,
     model: null,
+    revision: null,
     startedAt: null,
     completedAt: null,
   }
@@ -382,6 +387,7 @@ function invalidCaseResult(
     telemetry: null,
     provider: null,
     model: null,
+    revision: null,
     startedAt: null,
     completedAt: null,
   }
@@ -469,8 +475,14 @@ interface NormalisedExecutionOutcome {
   telemetry: unknown
   provider: string | null
   model: string | null
+  revision: string | null
   startedAt?: string
   completedAt?: string
+}
+
+/** Blank or non-string revisions are unknown, never guessed. */
+function normaliseRevision(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() !== '' ? value : null
 }
 
 function normaliseExecutionOutcome(raw: unknown): NormalisedExecutionOutcome {
@@ -513,6 +525,7 @@ function normaliseExecutionOutcome(raw: unknown): NormalisedExecutionOutcome {
   }
   const provider = typeof record.provider === 'string' ? record.provider : null
   const model = typeof record.model === 'string' ? record.model : null
+  const revision = normaliseRevision(record.revision)
   const startedAt = typeof record.startedAt === 'string' ? record.startedAt : undefined
   const completedAt = typeof record.completedAt === 'string' ? record.completedAt : undefined
   return {
@@ -528,6 +541,7 @@ function normaliseExecutionOutcome(raw: unknown): NormalisedExecutionOutcome {
     telemetry: record.telemetry,
     provider,
     model,
+    revision,
     ...(startedAt !== undefined ? { startedAt } : {}),
     ...(completedAt !== undefined ? { completedAt } : {}),
   }
@@ -672,6 +686,7 @@ export async function runBenchmark(options: RunBenchmarkOptions): Promise<Benchm
         telemetry: null,
         provider: null,
         model: null,
+        revision: null,
       }
       const graded = normaliseGradeResult(
         gradeCase(benchmarkCase, {
@@ -700,6 +715,7 @@ export async function runBenchmark(options: RunBenchmarkOptions): Promise<Benchm
         telemetry: null,
         provider: null,
         model: options.model,
+        revision: null,
         startedAt: caseStartedAt,
         completedAt: now().toISOString(),
       }
@@ -741,6 +757,7 @@ export async function runBenchmark(options: RunBenchmarkOptions): Promise<Benchm
       telemetry: outcome.telemetry ?? null,
       provider: outcome.provider,
       model: outcome.model ?? options.model,
+      revision: outcome.revision,
       startedAt: outcome.startedAt ?? caseStartedAt,
       completedAt: outcome.completedAt ?? now().toISOString(),
     }
@@ -767,9 +784,13 @@ export async function runBenchmark(options: RunBenchmarkOptions): Promise<Benchm
   }
 }
 
+/** chat uses /api/lab/run; completion sends the raw prompt to /api/completion. */
+export type BenchmarkMode = 'chat' | 'completion'
+
 export interface GatewayBenchmarkOptions {
   gatewayUrl: string
   model: string
+  mode: BenchmarkMode
 }
 
 export interface GatewayHealthSnapshot {
@@ -783,7 +804,7 @@ export interface GatewayModelSnapshot {
   provider: string
   availability: string
   resident?: boolean | null
-  capabilities?: { chat?: boolean; streaming?: boolean }
+  capabilities?: { chat?: boolean; textCompletion?: boolean; streaming?: boolean }
 }
 
 /** Read-only GET against the local gateway (loopback only, redirects rejected). */
@@ -828,7 +849,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export async function verifyGatewayModelForBenchmark(
   options: GatewayBenchmarkOptions,
   signal?: AbortSignal,
-): Promise<{ health: GatewayHealthSnapshot; model: GatewayModelSnapshot }> {
+): Promise<{
+  health: GatewayHealthSnapshot
+  model: GatewayModelSnapshot
+ /** Discovery-time revision, for comparison with each run only; null when unknown. */
+  discoveredRevision: string | null
+}> {
   const validated = validateGatewayBaseUrl(options.gatewayUrl)
   if (!validated.ok) {
     throw new Error(`Invalid gateway URL: ${validated.reason}`)
@@ -850,7 +876,14 @@ export async function verifyGatewayModelForBenchmark(
     throw new Error(`Model ${options.model} is not discovered by the gateway.`)
   }
   const capabilities = isRecord(match.capabilities) ? match.capabilities : {}
-  if (capabilities.chat === false || capabilities.streaming === false) {
+  const completionMode = options.mode === 'completion'
+  if (completionMode) {
+    if (capabilities.textCompletion !== true || capabilities.streaming !== true) {
+      throw new Error(
+        `Model ${options.model} does not advertise text-completion + streaming capabilities.`,
+      )
+    }
+  } else if (capabilities.chat === false || capabilities.streaming === false) {
     throw new Error(`Model ${options.model} does not advertise chat + streaming capabilities.`)
   }
   const requireResident = healthPayload.requireResidentModel === true
@@ -879,8 +912,10 @@ export async function verifyGatewayModelForBenchmark(
       resident: typeof match.resident === 'boolean' ? match.resident : null,
       capabilities: {
         chat: capabilities.chat !== false,
+        ...(completionMode ? { textCompletion: true } : {}),
         streaming: capabilities.streaming !== false,
       },
     },
+    discoveredRevision: normaliseRevision(match.revision),
   }
 }
