@@ -236,7 +236,12 @@ requested without the second approval gate.
 
 ## Local verification
 
+**Windows:** Run these commands in Git Bash or WSL, not CMD. The `export` and
+`openssl` command substitution syntax used below does not work in CMD.
+
 ```bash
+npm install
+
 # 1. Static checks
 npm run typecheck
 npm run lint
